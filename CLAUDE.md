@@ -12,7 +12,7 @@ before changing core logic or tasks.** User docs: README.md, docs/ROUTER_SETUP.m
 | Env        | Board                     | Notes                                                         |
 | ---------- | ------------------------- | ------------------------------------------------------------- |
 | `esp32s3`  | esp32-s3-devkitc-1, N16R8 | standard UART target; `qio_opi`, 16 MB, PSRAM         |
-| `esp32s3_usb_a` | Pocket Dongle S3, N16R8 | native USB CDC; manual firmware updates |
+| `esp32s3_usb_a` | Pocket Dongle S3, N16R8 | native USB CDC; manual firmware updates; optional LCD |
 | `native`   | host (macOS/Linux)        | Unity tests for `lib/core`, ASan + UBSan                      |
 | `coverage` | host                      | like `native` with `--coverage` (used by `tools/coverage.sh`) |
 
