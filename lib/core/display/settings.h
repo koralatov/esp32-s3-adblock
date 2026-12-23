@@ -17,8 +17,7 @@ struct Settings {
 inline constexpr uint32_t kMagic = 0xa5000000u;
 inline constexpr bool valid(const Settings& s) {
   return s.brightness >= 1 && s.brightness <= 100 && static_cast<uint8_t>(s.panel) <= 4 &&
-         (s.timeoutS == 0 || s.timeoutS == 30 || s.timeoutS == 60 || s.timeoutS == 300 ||
-          s.timeoutS == 900);
+         (s.timeoutS == 0 || s.timeoutS == 30 || s.timeoutS == 60 || s.timeoutS == 300 || s.timeoutS == 900);
 }
 
 inline constexpr uint32_t pack(const Settings& s) {
@@ -55,8 +54,8 @@ inline bool number(const char* text, uint32_t limit, uint32_t& out) {
 inline bool parse(const char* enabled, const char* fault, const char* brightness, const char* panel,
                   const char* timeout, Settings& out) {
   uint32_t e = 0, f = 0, b = 0, p = 0, t = 0;
-  if (!number(enabled, 1, e) || !number(fault, 1, f) || !number(brightness, 100, b) ||
-      !number(panel, 4, p) || !number(timeout, 900, t))
+  if (!number(enabled, 1, e) || !number(fault, 1, f) || !number(brightness, 100, b) || !number(panel, 4, p) ||
+      !number(timeout, 900, t))
     return false;
   Settings s;
   s.enabled = e != 0;
