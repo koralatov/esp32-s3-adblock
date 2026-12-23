@@ -87,6 +87,27 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 | Slow upstream answer  | other queries keep flowing; SERVFAIL at 2.5 s      | other queries keep flowing  | stalls every client                                                        |
 | DHCP server, IPv6 DNS | not yet                                            | yes                         | no                                                                         |
 
+## USB-A Pocket Dongle S3
+
+The USB-A variant uses the same 16 MB flash and 8 MB octal PSRAM configuration, but
+routes the serial console through native USB. The LCD is not supported by this build.
+
+```bash
+pio run -e esp32s3_usb_a
+tools/make_factory.sh factory-esp32s3-usb-a.bin esp32s3_usb_a
+```
+
+For a first installation, connect the dongle to a computer and use the
+[Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge.
+Select the dongle's USB serial port and flash `factory-esp32s3-usb-a.bin` at
+`0x0`. Reconnect to its serial console at 115200 baud and reset if you missed the
+setup code. In download mode, use the device's BOOT and reset controls if needed.
+
+For subsequent updates upload `.pio/build/esp32s3_usb_a/firmware.bin` through
+_Device → Install a firmware file manually_. Use only USB-A firmware for this target.
+Upstream firmware release checks are disabled to avoid suggesting the UART build;
+daily blocklist updates continue as before.
+
 ## Quick start
 
 You need an **ESP32-S3-DevKitC-1 (N16R8)** (or another board with that module), a USB
