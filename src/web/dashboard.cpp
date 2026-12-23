@@ -359,8 +359,9 @@ void Dashboard::handleStats() {
   if (ctx_.display) {
     const display::Settings lcd = ctx_.display->settings();
     j += ",\"display\":{\"enabled\":" + String(b(lcd.enabled)) + ",\"fault\":" + b(lcd.faultWake) +
-         ",\"brightness\":" + String(lcd.brightness) + ",\"panel\":" +
-         String(static_cast<unsigned>(lcd.panel)) + ",\"timeout\":" + String(lcd.timeoutS) + "}";
+         ",\"brightness\":" + String(lcd.brightness) +
+         ",\"panel\":" + String(static_cast<unsigned>(lcd.panel)) + ",\"timeout\":" + String(lcd.timeoutS) +
+         "}";
   }
 #endif
   if (ctx_.restart) {

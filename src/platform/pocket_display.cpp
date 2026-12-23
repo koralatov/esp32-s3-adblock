@@ -107,8 +107,7 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
         snprintf(row[2], sizeof(row[2]), "Temp: %.1f C", s.temperature);
       else
         snprintf(row[2], sizeof(row[2]), "Temp: unavailable");
-      snprintf(row[3], sizeof(row[3]), "Up %lud %luh %lum",
-               static_cast<unsigned long>(s.uptimeS / 86400u),
+      snprintf(row[3], sizeof(row[3]), "Up %lud %luh %lum", static_cast<unsigned long>(s.uptimeS / 86400u),
                static_cast<unsigned long>((s.uptimeS / 3600u) % 24u),
                static_cast<unsigned long>((s.uptimeS / 60u) % 60u));
       break;
