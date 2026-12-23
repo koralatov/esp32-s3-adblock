@@ -67,6 +67,11 @@ class DashboardPageTest(unittest.TestCase):
         self.assertEqual(self.html.count("method:'POST'"), 1)
         self.assertIn("'X-Requested-With':'adblock'", self.html)
 
+    def test_lcd_controls_hidden_without_hardware(self):
+        self.assertIn("id=lcdCard hidden", self.html)
+        self.assertIn("$('lcdCard').hidden=!s.display", self.html)
+        self.assertIn("api('/api/display',data)", self.html)
+
     def test_light_and_dark_tokens(self):
         self.assertIn("prefers-color-scheme:dark", self.html)
         self.assertIn(":root[data-theme=dark]", self.html)
@@ -192,6 +197,11 @@ class DashboardServerTest(unittest.TestCase):
                     or "!uploadAuthorized_" in before,
                     f"{fn}: uploadProgress() reachable without auth",
                 )
+
+    def test_display_changes_require_authentication(self):
+        route = self.src[self.src.index('route("/api/display", HTTP_POST') :]
+        self.assertIn("guard(Access::kAuth)", route[:200])
+        self.assertIn("display::parse", route[:700])
 
     def test_page_csp(self):
         for d in (

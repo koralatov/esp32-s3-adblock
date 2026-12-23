@@ -26,6 +26,7 @@
 #include "hal/clock.h"
 #include "hal/kv_store.h"
 #include "hal/logger.h"
+#include "platform/pocket_display.h"
 #include "platform/psram.h"
 #include "tasks/dns_service.h"
 
@@ -66,6 +67,9 @@ struct DashboardContext {
   const hal::IClock* clock = nullptr;
   const char* hostname = "";
   const char* version = "";
+#ifdef ADBLOCK_POCKET_DISPLAY
+  platform::PocketDisplay* display = nullptr;
+#endif
   HealthSources* health = nullptr;                          // GET /api/health extras (null: left at defaults)
   std::function<void(const config::AppConfig&)> applyLive;  // timezone, log level
   std::function<void()> alive;  // web task progress during long uploads (software watchdog)

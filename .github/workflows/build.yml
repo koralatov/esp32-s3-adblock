@@ -5,7 +5,7 @@ name: build
 # ESP32-S3 firmware build.
 on:
   push:
-    branches: [main, esp32-s3-usb-a]
+    branches: [main, esp32-s3-usb-a, esp32-s3-usb-a-display]
   pull_request:
 
 permissions: {}
@@ -92,7 +92,7 @@ jobs:
 
   usb-a:
     name: firmware (esp32s3_usb_a)
-    if: github.ref == 'refs/heads/esp32-s3-usb-a'
+    if: github.ref == 'refs/heads/esp32-s3-usb-a' || github.ref == 'refs/heads/esp32-s3-usb-a-display'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
