@@ -27,7 +27,7 @@ struct DisplaySnapshot {
 
 class PocketDisplay {
  public:
-  void load(const hal::IKeyValueStore& kv);
+  void load(hal::IKeyValueStore& kv, bool crash);
   display::Settings settings() const { return display::unpack(word_.load()); }
   bool save(hal::IKeyValueStore& kv, const display::Settings& settings);
   // Only the maintenance task calls tick; the web task publishes settings atomically.
