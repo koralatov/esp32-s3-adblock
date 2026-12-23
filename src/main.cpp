@@ -574,6 +574,8 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 void setup() {
   Serial.begin(115200);
   delay(300);
+  Serial.printf("\n[adblock] v%s booting (PSRAM %u KB)\n", FW_VERSION,
+                static_cast<unsigned>(ESP.getPsramSize() / 1024));
   gRestart = platform::readRestartInfo();
   platform::TlsStream::setWallClock(&gClock);  // certificate dates, once NTP has synced
   armBootRollbackGuard();
@@ -603,8 +605,7 @@ void setup() {
   recordBootForHealth();
   config::load(gKv, gConfig);
   snprintf(gHostname, sizeof(gHostname), "%s", gConfig.hostname);
-  Serial.printf("\n[adblock] v%s booting (%s, PSRAM %u KB)\n", FW_VERSION, gHostname,
-                static_cast<unsigned>(ESP.getPsramSize() / 1024));
+  Serial.printf("[boot] hostname: %s\n", gHostname);
   platform::installTrustedCaBundle(gLog);  // before any TLS (DoT/DoH, blocklist download)
   gReboots = new sched::RebootScheduler(gClock, gKv);
   applyLiveConfig(gConfig);
