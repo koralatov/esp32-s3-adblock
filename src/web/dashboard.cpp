@@ -240,6 +240,7 @@ void Dashboard::begin() {
     static const String csp = pageCsp();
     ctx_.server->sendHeader("Content-Security-Policy", csp);
     ctx_.server->sendHeader("X-Frame-Options", "DENY");
+    ctx_.server->sendHeader("Cache-Control", "no-store");
     sendBody(kPage, sizeof(kPage) - 1, "text/html", true);
   });
   route("/api/stats", HTTP_GET, [this]() { handleStats(); });

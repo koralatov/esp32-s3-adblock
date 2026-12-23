@@ -614,7 +614,7 @@ void setup() {
   recordBootForHealth();
   config::load(gKv, gConfig);
 #ifdef ADBLOCK_POCKET_DISPLAY
-  gDisplay.load(gKv);
+  gDisplay.load(gKv, diag::isCrash(gRestart.cause));
 #endif
   snprintf(gHostname, sizeof(gHostname), "%s", gConfig.hostname);
   Serial.printf("[boot] hostname: %s\n", gHostname);

@@ -10,7 +10,9 @@
 
 namespace platform {
 namespace {
-constexpr const char* kSettingsKey = "lcd_cfg";
+// Start with the screen off when upgrading from the original experimental driver.
+constexpr const char* kSettingsKey = "lcd_cfg2";
+static_assert(SPI_PORT == 2, "ESP32-S3 LCD must use SPI2 registers");
 constexpr uint8_t kBacklight = ADBLOCK_LCD_BACKLIGHT_PIN;
 TFT_eSPI& lcd() {
   static TFT_eSPI screen;
@@ -18,9 +20,18 @@ TFT_eSPI& lcd() {
 }
 }  // namespace
 
-void PocketDisplay::load(const hal::IKeyValueStore& kv) {
+void PocketDisplay::load(hal::IKeyValueStore& kv, bool crash) {
   uint32_t word = 0;
-  if (kv.getU32(kSettingsKey, word)) word_.store(display::pack(display::unpack(word)));
+  kv.getU32(kSettingsKey, word);
+  display::Settings s = display::unpack(word);
+  if (crash && (s.enabled || s.faultWake)) {
+    // The display is optional: do not retry after a panic or watchdog reset.
+    s.enabled = false;
+    s.faultWake = false;
+    kv.setU32(kSettingsKey, display::pack(s));
+    Serial.println("[lcd] disabled after a crash; enable manually to retry");
+  }
+  word_.store(display::pack(s));
   generation_.fetch_add(1);
 }
 
@@ -61,6 +72,7 @@ void PocketDisplay::tick(uint32_t now, const DisplaySnapshot& snapshot) {
   }
   if (!initialised_) {
     // The backlight stays dark while the panel is initialised.
+    Serial.println("[lcd] initialising panel");
     lcd().init();
     lcd().setRotation(1);
     lcd().fillScreen(TFT_BLACK);
@@ -68,6 +80,7 @@ void PocketDisplay::tick(uint32_t now, const DisplaySnapshot& snapshot) {
     lcd().setTextDatum(TL_DATUM);
     lcd().setTextSize(1);
     initialised_ = true;
+    Serial.println("[lcd] panel initialised");
   }
   if (!lit_ || changed || now - lastDraw_ >= 5000u) {
     render(snapshot, display::activePanel(s, elapsed, fault));
