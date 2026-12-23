@@ -41,6 +41,7 @@ class PocketDisplay {
   uint32_t lastDraw_ = 0;
   bool started_ = false;
   bool initialised_ = false;
+  bool initFailed_ = false;
   bool lit_ = false;
   bool pwm_ = false;
   uint8_t brightness_ = 0;

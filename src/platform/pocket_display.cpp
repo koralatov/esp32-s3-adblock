@@ -1,8 +1,9 @@
 #include "platform/pocket_display.h"
 
 #ifdef ADBLOCK_POCKET_DISPLAY
+#include <Adafruit_ST7735.h>
 #include <Arduino.h>
-#include <TFT_eSPI.h>
+#include <SPI.h>
 
 #include <cmath>
 #include <cstdio>
@@ -10,12 +11,17 @@
 
 namespace platform {
 namespace {
-// Start with the screen off when upgrading from the original experimental driver.
-constexpr const char* kSettingsKey = "lcd_cfg2";
-static_assert(SPI_PORT == 2, "ESP32-S3 LCD must use SPI2 registers");
+// Start with the screen off when upgrading from the experimental TFT_eSPI driver.
+constexpr const char* kSettingsKey = "lcd_cfg3";
+constexpr int8_t kSclk = 10;
+constexpr int8_t kMosi = 11;
+constexpr int8_t kCs = 12;
+constexpr int8_t kDc = 13;
+constexpr int8_t kReset = 14;
+constexpr uint32_t kSpiHz = 10000000u;
 constexpr uint8_t kBacklight = ADBLOCK_LCD_BACKLIGHT_PIN;
-TFT_eSPI& lcd() {
-  static TFT_eSPI screen;
+Adafruit_ST7735& lcd() {
+  static Adafruit_ST7735 screen(&SPI, kCs, kDc, kReset);
   return screen;
 }
 }  // namespace
@@ -70,14 +76,21 @@ void PocketDisplay::tick(uint32_t now, const DisplaySnapshot& snapshot) {
     lit_ = false;
     return;
   }
+  if (initFailed_) return;
   if (!initialised_) {
     // The backlight stays dark while the panel is initialised.
     Serial.println("[lcd] initialising panel");
-    lcd().init();
+    if (!SPI.begin(kSclk, -1, kMosi, kCs)) {
+      Serial.println("[lcd] SPI start failed; screen disabled until restart");
+      initFailed_ = true;
+      return;
+    }
+    lcd().initR(INITR_MINI160x80_PLUGIN);  // 26-column offset, inverted panel
+    Serial.println("[lcd] ST7735 initialised");
+    lcd().setSPISpeed(kSpiHz);
     lcd().setRotation(1);
-    lcd().fillScreen(TFT_BLACK);
-    lcd().setTextFont(1);
-    lcd().setTextDatum(TL_DATUM);
+    lcd().fillScreen(ST77XX_BLACK);
+    lcd().setTextWrap(false);
     lcd().setTextSize(1);
     initialised_ = true;
     Serial.println("[lcd] panel initialised");
@@ -87,18 +100,19 @@ void PocketDisplay::tick(uint32_t now, const DisplaySnapshot& snapshot) {
     lastDraw_ = now;
   }
   light(s.brightness);
+  if (!lit_) Serial.printf("[lcd] backlight requested at %u%%\n", static_cast<unsigned>(s.brightness));
   lit_ = true;
 }
 
 void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
   char row[4][32] = {};
-  uint16_t colour[4] = {TFT_CYAN, TFT_WHITE, TFT_WHITE, TFT_WHITE};
+  uint16_t colour[4] = {ST77XX_CYAN, ST77XX_WHITE, ST77XX_WHITE, ST77XX_WHITE};
   switch (panel) {
     case display::Panel::kStatus:
       snprintf(row[0], sizeof(row[0]), "%.26s", s.hostname);
       snprintf(row[1], sizeof(row[1]), "%s", s.wifi ? s.ip : "Wi-Fi disconnected");
       snprintf(row[2], sizeof(row[2]), "%s", s.blocking ? "BLOCKING" : "PAUSED");
-      colour[2] = s.blocking ? TFT_GREEN : TFT_YELLOW;
+      colour[2] = s.blocking ? ST77XX_GREEN : ST77XX_YELLOW;
       if (s.wifi)
         snprintf(row[3], sizeof(row[3]), "%ld dBm | %s", static_cast<long>(s.rssi),
                  s.plainFallback ? "plain DNS" : "encrypted mode");
@@ -107,7 +121,7 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
       snprintf(row[0], sizeof(row[0]), "DNS STATISTICS");
       const double pct = s.queries ? 100.0 * s.blocked / s.queries : 0;
       snprintf(row[1], sizeof(row[1]), "%.1f%% blocked", pct);
-      colour[1] = TFT_GREEN;
+      colour[1] = ST77XX_GREEN;
       snprintf(row[2], sizeof(row[2]), "%lu queries", static_cast<unsigned long>(s.queries));
       snprintf(row[3], sizeof(row[3]), "%lu blocked", static_cast<unsigned long>(s.blocked));
       break;
@@ -115,7 +129,7 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
     case display::Panel::kHealth:
       snprintf(row[0], sizeof(row[0]), "DEVICE STATUS");
       snprintf(row[1], sizeof(row[1]), "%s", s.fault ? s.fault : "Running");
-      colour[1] = s.fault ? TFT_RED : TFT_GREEN;
+      colour[1] = s.fault ? ST77XX_RED : ST77XX_GREEN;
       if (std::isfinite(s.temperature))
         snprintf(row[2], sizeof(row[2]), "Temp: %.1f C", s.temperature);
       else
@@ -127,7 +141,7 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
     case display::Panel::kBlocklist:
       snprintf(row[0], sizeof(row[0]), "BLOCKLIST");
       snprintf(row[1], sizeof(row[1]), "%lu domains", static_cast<unsigned long>(s.entries));
-      colour[1] = s.entries ? TFT_GREEN : TFT_YELLOW;
+      colour[1] = s.entries ? ST77XX_GREEN : ST77XX_YELLOW;
       snprintf(row[2], sizeof(row[2]), "%s", s.listOk ? "Update OK" : "Update not ready");
       if (s.lastSuccessDate)
         snprintf(row[3], sizeof(row[3]), "Last: %04lu-%02lu-%02lu",
@@ -142,9 +156,10 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
   for (int i = 0; i < 4; ++i) {
     row[i][26] = '\0';
     if (!strcmp(lines_[i], row[i]) && colours_[i] == colour[i]) continue;
-    lcd().fillRect(0, i * 20, 160, 20, TFT_BLACK);
-    lcd().setTextColor(colour[i], TFT_BLACK);
-    lcd().drawString(row[i], 2, i * 20 + 5);
+    lcd().fillRect(0, i * 20, 160, 20, ST77XX_BLACK);
+    lcd().setTextColor(colour[i], ST77XX_BLACK);
+    lcd().setCursor(2, i * 20 + 5);
+    lcd().print(row[i]);
     snprintf(lines_[i], sizeof(lines_[i]), "%s", row[i]);
     colours_[i] = colour[i];
   }
