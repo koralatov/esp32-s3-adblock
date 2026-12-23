@@ -90,7 +90,8 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 ## USB-A Pocket Dongle S3
 
 The USB-A variant uses the same 16 MB flash and 8 MB octal PSRAM configuration, but
-routes the serial console through native USB. The LCD is not supported by this build.
+routes the serial console through native USB. The LCD backlight is switched off at
+startup; no display driver is included.
 
 ```bash
 pio run -e esp32s3_usb_a
