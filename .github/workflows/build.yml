@@ -5,7 +5,7 @@ name: build
 # ESP32-S3 firmware build.
 on:
   push:
-    branches: [main, esp32-s3-usb-a, esp32-s3-usb-a-upstream]
+    branches: [main, esp32-s3-usb-a, esp32-s3-usb-a-display, esp32-s3-usb-a-upstream, esp32-s3-usb-a-display-upstream]
   pull_request:
 
 permissions: {}
@@ -92,7 +92,7 @@ jobs:
 
   usb-a:
     name: firmware (esp32s3_usb_a)
-    if: github.ref == 'refs/heads/esp32-s3-usb-a' || github.ref == 'refs/heads/esp32-s3-usb-a-upstream'
+    if: github.ref == 'refs/heads/esp32-s3-usb-a' || github.ref == 'refs/heads/esp32-s3-usb-a-display' || github.ref == 'refs/heads/esp32-s3-usb-a-upstream' || github.ref == 'refs/heads/esp32-s3-usb-a-display-upstream'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -118,3 +118,8 @@ jobs:
         with:
           name: firmware-esp32s3-usb-a
           path: dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-esp32s3-usb-a
+          path: .pio/build/esp32s3_usb_a/firmware.elf

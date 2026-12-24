@@ -27,6 +27,7 @@
 #include "auth/auth.h"
 #include "config/config.h"
 #include "diag/boot_record.h"
+#include "diag/health.h"
 #include "diag/liveness.h"
 #include "diag/ota_health.h"
 #include "diag/rise_window.h"
@@ -38,6 +39,7 @@
 #include "platform/listen_backlog.h"
 #include "platform/littlefs_fs.h"
 #include "platform/nvs_kv_store.h"
+#include "platform/pocket_display.h"
 #include "platform/psram.h"
 #include "platform/restart_info.h"
 #include "platform/serial_logger.h"
@@ -73,6 +75,9 @@ WebServer gServer(80);
 
 // ---- application objects (created in setup(), never destroyed) ----
 config::AppConfig gConfig;
+#ifdef ADBLOCK_POCKET_DISPLAY
+platform::PocketDisplay gDisplay;
+#endif
 app::ClientTable gClients;
 app::BlocklistManager* gBlocklist = nullptr;
 app::RewriteManager* gRewrites = nullptr;
@@ -608,6 +613,9 @@ void setup() {
   if (!gKv.begin()) Serial.println("[ERROR] NVS failed");
   recordBootForHealth();
   config::load(gKv, gConfig);
+#ifdef ADBLOCK_POCKET_DISPLAY
+  gDisplay.load(gKv, diag::isCrash(gRestart.cause));
+#endif
   snprintf(gHostname, sizeof(gHostname), "%s", gConfig.hostname);
   Serial.printf("[boot] hostname: %s\n", gHostname);
   platform::installTrustedCaBundle(gLog);  // before any TLS (DoT/DoH, blocklist download)
@@ -665,6 +673,9 @@ void setup() {
   ctx.hostname = gHostname;
   ctx.version = FW_VERSION;
   ctx.health = &gHealth;
+#ifdef ADBLOCK_POCKET_DISPLAY
+  ctx.display = &gDisplay;
+#endif
   ctx.applyLive = applyLiveConfig;
   gDashboard = new web::Dashboard(ctx);
   gDashboard->begin();
@@ -681,6 +692,51 @@ void setup() {
   disarmBootRollbackGuard();
   gLog.log(hal::LogLevel::kInfo, "boot", "ready: DNS :53, dashboard http://%s.local", gHostname);
 }
+
+#ifdef ADBLOCK_POCKET_DISPLAY
+// Low-frequency, read-only snapshots from the maintenance task; never draw in DNS or web tasks.
+void updateDisplay() {
+  static uint32_t last = 0;
+  const uint32_t now = millis();
+  if (now - last < 1000u) return;
+  last = now;
+  const display::Settings settings = gDisplay.settings();
+  platform::DisplaySnapshot s;
+  if (settings.enabled || settings.faultWake) {
+    snprintf(s.hostname, sizeof(s.hostname), "%s", gHostname);
+    s.wifi = WiFi.status() == WL_CONNECTED;
+    if (s.wifi) {
+      snprintf(s.ip, sizeof(s.ip), "%s", WiFi.localIP().toString().c_str());
+      s.rssi = WiFi.RSSI();
+    }
+    s.uptimeS = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+    s.blocking = gClients.blockingOn();
+    s.temperature = temperatureRead();
+    const app::DnsStats d = gDns->stats();
+    s.queries = d.queries;
+    s.blocked = d.blocked;
+    const app::UpstreamSnapshot us = gDns->upstreams();
+    s.plainFallback = us.plainFallback;
+    const app::BlocklistHealth bl = gBlocklist->health();
+    s.entries = bl.entries;
+    s.listOk = bl.lastOk;
+    s.lastSuccessDate = bl.lastSuccessDate;
+    if (!s.wifi)
+      s.fault = "Wi-Fi disconnected";
+    else if (!gDns->running())
+      s.fault = "DNS unavailable";
+    else if (s.plainFallback)
+      s.fault = "Plain DNS fallback";
+    else if (us.count && !diag::anyEncryptedHealthy(us.status, us.count))
+      s.fault = "Upstream unavailable";
+    else if (s.temperature > 80.0f)
+      s.fault = "High temperature";
+    else if (s.uptimeS >= 60u && (!bl.entries || (bl.lastAttempt && !bl.lastOk)))
+      s.fault = "Blocklist problem";
+  }
+  gDisplay.tick(now, s);
+}
+#endif
 
 // Maintenance task: everything slow or periodic. Never touches DNS sockets.
 void loop() {
@@ -716,6 +772,9 @@ void loop() {
     sampleHealthMinutely();
   }
   gBlocklist->loop();  // daily update (feeds the watchdog itself)
+#ifdef ADBLOCK_POCKET_DISPLAY
+  updateDisplay();
+#endif
 #ifdef ADBLOCK_SELFTEST
   if (gSelftestDownload.load()) {  // what EspHttpClient::get() does around a stuck open()
     platform::WatchdogPause noWatchdog;

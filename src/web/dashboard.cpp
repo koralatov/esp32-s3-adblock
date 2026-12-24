@@ -240,12 +240,31 @@ void Dashboard::begin() {
     static const String csp = pageCsp();
     ctx_.server->sendHeader("Content-Security-Policy", csp);
     ctx_.server->sendHeader("X-Frame-Options", "DENY");
+    ctx_.server->sendHeader("Cache-Control", "no-store");
     sendBody(kPage, sizeof(kPage) - 1, "text/html", true);
   });
   route("/api/stats", HTTP_GET, [this]() { handleStats(); });
   route("/api/health", HTTP_ANY, [this]() { handleHealth(); });  // public, GET only
   route("/api/config", HTTP_GET, [this]() { handleGetConfig(); });
   route("/api/config", HTTP_POST, [this]() { handleSetConfig(); });
+#ifdef ADBLOCK_POCKET_DISPLAY
+  route("/api/display", HTTP_POST, [this]() {
+    if (!guard(Access::kAuth)) return;
+    WebServer& s = *ctx_.server;
+    display::Settings next;
+    if (!ctx_.display ||
+        !display::parse(s.arg("enabled").c_str(), s.arg("fault").c_str(), s.arg("brightness").c_str(),
+                        s.arg("panel").c_str(), s.arg("timeout").c_str(), next)) {
+      sendText(400, "invalid display settings");
+      return;
+    }
+    if (!ctx_.display->save(*ctx_.kv, next)) {
+      sendText(500, "could not save display settings");
+      return;
+    }
+    sendText(200, "display settings saved");
+  });
+#endif
   route("/api/login", HTTP_POST, [this]() { handleLogin(); });
   route("/api/logout", HTTP_POST, [this]() { handleLogout(); });
   route("/api/password", HTTP_POST, [this]() { handlePassword(); });
@@ -337,6 +356,15 @@ void Dashboard::handleStats() {
        ",\"heapMin\":" + String(ESP.getMinFreeHeap()) + ",\"heapBlock\":" + String(ESP.getMaxAllocHeap()) +
        ",\"psram\":" + String(ESP.getFreePsram()) + ",\"temp\":" + String(temperatureRead(), 1);
   j += ",\"setupRequired\":" + String(b(ctx_.passwords->mustChange()));
+#ifdef ADBLOCK_POCKET_DISPLAY
+  if (ctx_.display) {
+    const display::Settings lcd = ctx_.display->settings();
+    j += ",\"display\":{\"enabled\":" + String(b(lcd.enabled)) + ",\"fault\":" + b(lcd.faultWake) +
+         ",\"brightness\":" + String(lcd.brightness) +
+         ",\"panel\":" + String(static_cast<unsigned>(lcd.panel)) + ",\"timeout\":" + String(lcd.timeoutS) +
+         "}";
+  }
+#endif
   if (ctx_.restart) {
     const diag::RestartInfo& r = *ctx_.restart;
     char why[160];

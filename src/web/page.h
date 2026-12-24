@@ -205,6 +205,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:12.5px;margin-top:8
 <div class=row><button id=upFlash class=primary hidden>Download &amp; install</button><button id=upCheck class=ghost hidden>Check again</button></div>
 <details><summary>Install a firmware file manually</summary><div class=row><input type=file id=fwFile accept=.bin aria-label="Firmware file"><button id=fwUpload>Flash firmware</button></div>
 <div class=hint>The device reboots and rolls back if the new firmware is unhealthy.</div></details></div>
+<div class=card id=lcdCard hidden><h3>Display</h3><form id=lcdForm>
+<label class=chk><input type=checkbox name=enabled> Screen on</label>
+<label class=chk><input type=checkbox name=fault> Illuminate on a fault</label>
+<div class=row><label class=fld>Brightness (%)<input name=brightness type=number min=1 max=100 required></label>
+<label class=fld>Screen<select name=panel><option value=0>Status<option value=1>DNS statistics<option value=2>Device status<option value=3>Blocklist<option value=4>Rotate screens</select></label>
+<label class=fld>Screen timeout<select name=timeout><option value=0>Never<option value=30>30 seconds<option value=60>1 minute<option value=300>5 minutes<option value=900>15 minutes</select></label></div>
+<div class=row><button class=primary>Save display settings</button><span class=hint>Save again to wake the screen. Fault illumination overrides the timeout.</span></div></form></div>
 <div class=card><h3>Health</h3><div id=dev></div></div>
 <div class=card><h3>Maintenance</h3><div class=row><button id=flush>Flush DNS cache</button><button id=reboot>Reboot</button><button id=forget class=danger>Forget Wi-Fi</button></div>
 <h3 style=margin-top:14px>Change password</h3><div class=row><input id=pCur type=password placeholder=current autocomplete=current-password aria-label="Current password"><input id=pNew type=password placeholder="new (10+ characters)" autocomplete=new-password aria-label="New password"><button id=pSave>Change</button></div></div>
@@ -396,6 +403,12 @@ $('exp').onclick=async()=>{try{const r=await fetch('/api/settings/export',{cache
 $('imp').onclick=async()=>{const f=$('imFile').files[0];if(!f)return toast('choose a settings file first',true);
  if(!confirm('Import settings from '+f.name+'?\n\nEverything in the file replaces what is on the device now: settings, reboot schedule, blocklist URL and time, custom rules and banned clients. Upstream DNS changes restart the device.'))return;
  const fd=new FormData();fd.append('f',f);if(await api('/api/settings/import',null,fd)){$('imFile').value='';cfgLoaded=false;load()}};
+let lcdLoaded=false;
+$('lcdForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements;
+ const data={enabled:f.enabled.checked?'1':'0',fault:f.fault.checked?'1':'0',brightness:f.brightness.value,panel:f.panel.value,timeout:f.timeout.value};
+ await api('/api/display',data)};
+function syncDisplay(s){$('lcdCard').hidden=!s.display;if(!s.display||lcdLoaded)return;const f=$('lcdForm').elements,d=s.display;
+ f.enabled.checked=d.enabled;f.fault.checked=d.fault;f.brightness.value=d.brightness;f.panel.value=d.panel;f.timeout.value=d.timeout;lcdLoaded=true}
 let cfgLoaded=false,last=null,updChecked=false;
 async function load(){let s;
  try{const r=await fetch('/api/stats',{cache:'no-store'});if(r.status===401){setAuth('out');return}s=await r.json()}catch(e){setAuth('in');$('offline').hidden=false;setPill('pUp','offline','bad');return}
@@ -403,7 +416,7 @@ async function load(){let s;
  if(!updChecked){updChecked=true;checkUpdate()}
  if(!cfgLoaded){try{const c=await (await fetch('/api/config')).json();for(const [k,v] of Object.entries(c)){const i=$('cfg').elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=v;else setVal(i,v)}
   tpSet('rbTime',c.rb_time||'04:00');syncTz();syncRb();cfgLoaded=true}catch(e){}}}
-function render(s){const d=s.dns,bl=s.blocklist;
+function render(s){const d=s.dns,bl=s.blocklist;syncDisplay(s);
  document.title=(s.blocking?'':'(paused) ')+'AdBlock · '+s.hostname;
  setPill('pBlock',s.blocking?'blocking on':(s.resumeIn?'paused · '+Math.ceil(s.resumeIn/60)+' min left':'paused'),s.blocking?'good':'warn');
  const enc=s.upstreams.find(u=>u.encrypted&&u.state==='up');
