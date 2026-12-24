@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Dedicated `esp32s3_usb_a` firmware target for the Pocket Dongle S3 (N16R8), with
+  native USB CDC serial logging, a factory image and manual dashboard firmware updates.
+- Switch off the Pocket Dongle S3 LCD backlight (GPIO 38) at startup.
+
 - Configurable device hostname in Settings, allowing multiple blockers on the same LAN.
   The name persists across restarts and updates, and is not copied during backup import.
 
