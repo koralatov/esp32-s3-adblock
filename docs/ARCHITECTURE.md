@@ -226,6 +226,13 @@ Blocklist downloads wait for both working DNS and the independent Wi-Fi supervis
 MAC addresses for the client table are read from the ARP table inside lwIP's own
 thread (`tcpip_callback`), never from the DNS task.
 
+The USB-A target also polls the optional LCD from the maintenance task, before
+long blocklist operations. The web task validates and persists local display
+settings, then publishes them atomically; it never drives the panel. The display
+uses read-only snapshots, sleeps when not needed, and does not create another
+SPI or DNS worker task. Its updates may pause during a blocklist download. See
+[USB_A.md](USB_A.md) for the hardware profile and controls.
+
 - DNS work is pinned to **core 1**, away from Wi-Fi/lwIP on core 0, and runs above
   everything we own. It stays well below `tcpip` (18) so it can never starve the
   network stack.
@@ -777,7 +784,8 @@ metadata only and never imported):
 
 - **Export** (`GET /api/settings/export`, logged in): always complete. `url` is empty
   for the built-in list, so a later default change still applies. Never includes
-  passwords, Wi-Fi credentials, rewrites (temporary) or statistics.
+  passwords, Wi-Fi credentials, device-local LCD preferences, rewrites (temporary)
+  or statistics.
 - **Import** (`POST /api/settings/import`, multipart, logged in + CSRF checks): the
   upload goes into one PSRAM buffer sized from Content-Length (at most 640 KB:
   2 × 1000 rules of 253 characters), then `parseBackup()` validates the **whole** file
