@@ -214,15 +214,14 @@ bool DnsService::start(bool allowUdpOnly) {
     }
   }
 
-  if (xTaskCreatePinnedToCore(ioTaskEntry, "dns_io", kIoStack, this, kIoPriority, &io, kDnsCore) !=
-          pdPASS ||
+  if (xTaskCreatePinnedToCore(ioTaskEntry, "dns_io", kIoStack, this, kIoPriority, &io, kDnsCore) != pdPASS ||
       xTaskCreatePinnedToCore(upstreamTaskEntry, "dns_up", kUpstreamStack, this, kUpstreamPriority, &up,
                               kDnsCore) != pdPASS) {
     log_.log(LogLevel::kError, kTag, "cannot start DNS tasks");
     return fail();
   }
-  if (tcpReady && xTaskCreatePinnedToCore(tcpTaskEntry, "dns_tcp", kTcpStack, this, kTcpPriority,
-                                         &tcp, kTcpCore) != pdPASS) {
+  if (tcpReady && xTaskCreatePinnedToCore(tcpTaskEntry, "dns_tcp", kTcpStack, this, kTcpPriority, &tcp,
+                                          kTcpCore) != pdPASS) {
     if (!allowUdpOnly) {
       log_.log(LogLevel::kError, kTag, "cannot start TCP DNS task; will retry");
       return fail();
