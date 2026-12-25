@@ -79,4 +79,74 @@ inline constexpr Panel activePanel(const Settings& s, uint64_t elapsedMs, bool f
   return s.panel;
 }
 
+// Full snapshots and SPI writes are unnecessary after the normal timeout unless
+// fault wake is enabled. The same settings snapshot is used throughout a tick.
+struct Cycle {
+  Settings settings;
+  uint64_t elapsedMs = 0;
+  bool changed = false;
+  bool normalLit() const { return shouldLight(settings, elapsedMs, false); }
+  bool monitorFault() const {
+    return settings.faultWake || (normalLit() && activePanel(settings, elapsedMs, false) == Panel::kHealth);
+  }
+  bool visible(bool fault) const { return shouldLight(settings, elapsedMs, fault); }
+  Panel panel(bool fault) const { return activePanel(settings, elapsedMs, fault); }
+};
+
+// Blocklist data rarely changes; other screens refresh at the established rate.
+// Panel and fault transitions always bypass the periodic refresh interval.
+inline constexpr bool redrawDue(Panel panel, uint64_t sinceDraw, bool changed) {
+  return changed || sinceDraw >= (panel == Panel::kBlocklist ? 15000u : 5000u);
+}
+
+// ST7735 sleep-out is asynchronous; never send display commands until the
+// 120 ms wake interval has elapsed. The driver applies the returned action.
+enum class PowerAction : uint8_t { kNone, kSleep, kBeginWake, kFinishWake };
+class PanelPower {
+ public:
+  PowerAction update(uint64_t now, bool visible) {
+    if (!visible) {
+      if (state_ == State::kAwake || (state_ == State::kWaking && now >= ready_)) {
+        state_ = State::kAsleep;
+        return PowerAction::kSleep;
+      }
+    } else if (state_ == State::kAsleep) {
+      ready_ = now + 120u;
+      state_ = State::kWaking;
+      return PowerAction::kBeginWake;
+    } else if (state_ == State::kWaking && now >= ready_) {
+      state_ = State::kAwake;
+      return PowerAction::kFinishWake;
+    }
+    return PowerAction::kNone;
+  }
+  bool awake() const { return state_ == State::kAwake; }
+
+ private:
+  enum class State : uint8_t { kAwake, kAsleep, kWaking };
+  State state_ = State::kAwake;
+  uint64_t ready_ = 0;
+};
+
+// A sustained hot reading raises a fault; a lower clear threshold avoids flicker.
+class TemperatureAlarm {
+ public:
+  bool update(float celsius) {
+    if ((!active_ && celsius > 80.0f) || (active_ && celsius <= 75.0f)) {
+      if (++samples_ >= 3) {
+        active_ = !active_;
+        samples_ = 0;
+      }
+    } else {
+      samples_ = 0;
+    }
+    return active_;
+  }
+  void reset() { *this = {}; }
+
+ private:
+  uint8_t samples_ = 0;
+  bool active_ = false;
+};
+
 }  // namespace display

@@ -31,14 +31,21 @@ class PocketDisplay {
   display::Settings settings() const { return display::unpack(word_.load()); }
   bool save(hal::IKeyValueStore& kv, const display::Settings& settings);
   // Only the maintenance task calls tick; the web task publishes settings atomically.
-  void tick(uint64_t now, const DisplaySnapshot& snapshot);
+  // Capture a coherent settings revision before sampling. A concurrent save
+  // simply waits until the next maintenance tick.
+  bool prepare(uint64_t now, display::Cycle& cycle);
+  bool needsSnapshot(uint64_t now, const display::Cycle& cycle, const char* fault) const;
+  void tick(uint64_t now, const display::Cycle& cycle, const DisplaySnapshot& snapshot);
 
  private:
   std::atomic<uint32_t> word_{display::pack(display::Settings{})};
-  std::atomic<uint32_t> generation_{0};
+  std::atomic<uint32_t> generation_{0};  // even = stable, odd = publishing
   uint32_t generationSeen_ = 0;
   uint64_t startMs_ = 0;
   uint64_t lastDraw_ = 0;
+  display::PanelPower power_;
+  display::Panel lastPanel_ = display::Panel::kStatus;
+  const char* lastFault_ = nullptr;
   bool started_ = false;
   bool initialised_ = false;
   bool initFailed_ = false;
@@ -48,7 +55,8 @@ class PocketDisplay {
   char lines_[4][32] = {};
   uint16_t colours_[4] = {};
   void light(uint8_t brightness);
-  void render(const DisplaySnapshot& snapshot, display::Panel panel);
+  void publish(uint32_t word);
+  void render(const DisplaySnapshot& snapshot, display::Panel panel, bool force);
 };
 
 }  // namespace platform

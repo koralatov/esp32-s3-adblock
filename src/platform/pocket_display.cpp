@@ -34,20 +34,27 @@ void PocketDisplay::load(hal::IKeyValueStore& kv, bool crash) {
     // The display is optional: do not retry after a panic or watchdog reset.
     s.enabled = false;
     s.faultWake = false;
-    kv.setU32(kSettingsKey, display::pack(s));
+    if (!kv.setU32(kSettingsKey, display::pack(s)))
+      Serial.println("[lcd] could not persist crash recovery settings");
     Serial.println("[lcd] disabled after a crash; enable manually to retry");
   }
-  word_.store(display::pack(s));
-  generation_.fetch_add(1);
+  publish(display::pack(s));
 }
 
 bool PocketDisplay::save(hal::IKeyValueStore& kv, const display::Settings& settings) {
   if (!display::valid(settings)) return false;
   const uint32_t word = display::pack(settings);
   if (word != word_.load() && !kv.setU32(kSettingsKey, word)) return false;
-  word_.store(word);
-  generation_.fetch_add(1);  // saving the same values wakes a timed-out display
+  publish(word);  // saving the same values wakes a timed-out display
   return true;
+}
+
+void PocketDisplay::publish(uint32_t word) {
+  // The web task is the sole writer after setup. Never hold a publication open
+  // during flash I/O; readers can skip a tick if they race this short update.
+  generation_.fetch_add(1);
+  word_.store(word);
+  generation_.fetch_add(1);
 }
 
 void PocketDisplay::light(uint8_t brightness) {
@@ -60,20 +67,36 @@ void PocketDisplay::light(uint8_t brightness) {
   brightness_ = brightness;
 }
 
-void PocketDisplay::tick(uint64_t now, const DisplaySnapshot& snapshot) {
+bool PocketDisplay::prepare(uint64_t now, display::Cycle& cycle) {
   const uint32_t generation = generation_.load();
+  const auto s = settings();
+  if ((generation & 1u) || generation != generation_.load()) return false;
   const bool changed = !started_ || generation != generationSeen_;
   if (changed) {
     started_ = true;
     generationSeen_ = generation;
     startMs_ = now;
   }
-  const display::Settings s = settings();
-  const uint64_t elapsed = now - startMs_;
+  cycle = {s, now - startMs_, changed};
+  return true;
+}
+
+bool PocketDisplay::needsSnapshot(uint64_t now, const display::Cycle& cycle, const char* fault) const {
+  if (initFailed_ || !cycle.visible(fault != nullptr)) return false;
+  const auto panel = cycle.panel(fault != nullptr);
+  const bool changed = !lit_ || cycle.changed || panel != lastPanel_ || fault != lastFault_;
+  return display::redrawDue(panel, now - lastDraw_, changed);
+}
+
+void PocketDisplay::tick(uint64_t now, const display::Cycle& cycle, const DisplaySnapshot& snapshot) {
   const bool fault = snapshot.fault != nullptr;
-  if (!display::shouldLight(s, elapsed, fault)) {
+  if (!cycle.visible(fault)) {
     light(0);
     lit_ = false;
+    if (initialised_ && power_.update(now, false) == display::PowerAction::kSleep) {
+      lcd().enableDisplay(false);
+      lcd().enableSleep(true);
+    }
     return;
   }
   if (initFailed_) return;
@@ -95,16 +118,31 @@ void PocketDisplay::tick(uint64_t now, const DisplaySnapshot& snapshot) {
     initialised_ = true;
     Serial.println("[lcd] panel initialised");
   }
-  if (!lit_ || changed || now - lastDraw_ >= 5000u) {
-    render(snapshot, display::activePanel(s, elapsed, fault));
-    lastDraw_ = now;
+  // The controller needs at least 120 ms after sleep-out. The maintenance
+  // loop keeps doing its normal work while the panel wakes.
+  const auto action = power_.update(now, true);
+  if (action == display::PowerAction::kBeginWake) {
+    lcd().enableSleep(false);
+    return;
   }
-  light(s.brightness);
-  if (!lit_) Serial.printf("[lcd] backlight requested at %u%%\n", static_cast<unsigned>(s.brightness));
+  if (!power_.awake()) return;
+  const bool waking = action == display::PowerAction::kFinishWake;
+  const auto panel = cycle.panel(fault);
+  if (needsSnapshot(now, cycle, snapshot.fault)) {
+    // Redraw every row after sleep, even if the cached text is unchanged.
+    render(snapshot, panel, waking || !lit_);
+    lastDraw_ = now;
+    lastPanel_ = panel;
+    lastFault_ = snapshot.fault;
+  }
+  if (waking) lcd().enableDisplay(true);
+  light(cycle.settings.brightness);
+  if (!lit_)
+    Serial.printf("[lcd] backlight requested at %u%%\n", static_cast<unsigned>(cycle.settings.brightness));
   lit_ = true;
 }
 
-void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
+void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel, bool force) {
   char row[4][32] = {};
   uint16_t colour[4] = {ST77XX_CYAN, ST77XX_WHITE, ST77XX_WHITE, ST77XX_WHITE};
   switch (panel) {
@@ -155,7 +193,7 @@ void PocketDisplay::render(const DisplaySnapshot& s, display::Panel panel) {
   }
   for (int i = 0; i < 4; ++i) {
     row[i][26] = '\0';
-    if (!strcmp(lines_[i], row[i]) && colours_[i] == colour[i]) continue;
+    if (!force && !strcmp(lines_[i], row[i]) && colours_[i] == colour[i]) continue;
     lcd().fillRect(0, i * 20, 160, 20, ST77XX_BLACK);
     lcd().setTextColor(colour[i], ST77XX_BLACK);
     lcd().setCursor(2, i * 20 + 5);
