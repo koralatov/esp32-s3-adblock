@@ -90,8 +90,13 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 ## USB-A Pocket Dongle S3
 
 The USB-A variant uses the same 16 MB flash and 8 MB octal PSRAM configuration, but
-routes the serial console through native USB. The LCD backlight is switched off at
-startup; no display driver is included.
+routes the serial console through native USB. The LCD is off by default. In
+_Device → Display_, switch it on, choose a status/statistics/health/blocklist screen
+or rotate them, set brightness and an optional timeout. Save again to wake it;
+`Illuminate on a fault` optionally overrides the timeout during a detected problem.
+The display settings are local to the device and not included in settings backups.
+The ST7735 wiring profile (GPIO 10–14, backlight 38) is experimental until tested on
+the device; the LCD driver is initialised only if needed.
 
 ```bash
 pio run -e esp32s3_usb_a

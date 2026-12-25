@@ -92,6 +92,16 @@ void writeRestart(DashboardJson& j, const diag::RestartInfo* restart) {
   }
 }
 
+#ifdef ADBLOCK_POCKET_DISPLAY
+void writeDisplaySettings(DashboardJson& j, const platform::PocketDisplay* display) {
+  if (!display) return;
+  const auto lcd = display->settings();
+  j << ",\"display\":{\"enabled\":" << b(lcd.enabled) << ",\"fault\":" << b(lcd.faultWake)
+    << ",\"brightness\":" << static_cast<unsigned>(lcd.brightness)
+    << ",\"panel\":" << static_cast<unsigned>(lcd.panel) << ",\"timeout\":" << lcd.timeoutS << "}";
+}
+#endif
+
 void writeBlocklistSettings(DashboardJson& j, const app::BlocklistStatus& bl) {
   char hhmm[8];
   snprintf(hhmm, sizeof(hhmm), "%02u:%02u", bl.hour, bl.minute);
@@ -262,6 +272,7 @@ void Dashboard::begin() {
     static const String csp = pageCsp();
     ctx_.server->sendHeader("Content-Security-Policy", csp);
     ctx_.server->sendHeader("X-Frame-Options", "DENY");
+    ctx_.server->sendHeader("Cache-Control", "no-store");
     sendBody(kPage, sizeof(kPage) - 1, "text/html", true);
   });
   route("/api/stats", HTTP_GET, [this]() { handleStats(); });
@@ -269,6 +280,24 @@ void Dashboard::begin() {
   route("/api/health", HTTP_ANY, [this]() { handleHealth(); });  // public, GET only
   route("/api/config", HTTP_GET, [this]() { handleGetConfig(); });
   route("/api/config", HTTP_POST, [this]() { handleSetConfig(); });
+#ifdef ADBLOCK_POCKET_DISPLAY
+  route("/api/display", HTTP_POST, [this]() {
+    if (!guard(Access::kAuth)) return;
+    WebServer& s = *ctx_.server;
+    display::Settings next;
+    if (!ctx_.display ||
+        !display::parse(s.arg("enabled").c_str(), s.arg("fault").c_str(), s.arg("brightness").c_str(),
+                        s.arg("panel").c_str(), s.arg("timeout").c_str(), next)) {
+      sendText(400, "invalid display settings");
+      return;
+    }
+    if (!ctx_.display->save(*ctx_.kv, next)) {
+      sendText(500, "could not save display settings");
+      return;
+    }
+    sendText(200, "display settings saved");
+  });
+#endif
   route("/api/login", HTTP_POST, [this]() { handleLogin(); });
   route("/api/logout", HTTP_POST, [this]() { handleLogout(); });
   route("/api/password", HTTP_POST, [this]() { handlePassword(); });
@@ -361,7 +390,12 @@ void Dashboard::handleStats() {
     << ",\"heapMin\":" << ESP.getMinFreeHeap() << ",\"heapBlock\":" << ESP.getMaxAllocHeap()
     << ",\"psram\":" << ESP.getFreePsram() << ",\"temp\":" << static_cast<double>(temperatureRead());
   j << ",\"setupRequired\":" << b(ctx_.passwords->mustChange());
-  if (!live) writeRestart(j, ctx_.restart);
+  if (!live) {
+    writeRestart(j, ctx_.restart);
+#ifdef ADBLOCK_POCKET_DISPLAY
+    writeDisplaySettings(j, ctx_.display);
+#endif
+  }
   j << ",\"timeSynced\":" << b(bl.timeSynced) << ",\"now\":" << q(formatTime(time(nullptr)));
   {
     const sched::RebootPlan& rp = ctx_.config->reboot;
@@ -441,6 +475,9 @@ void Dashboard::handleStatsSettings() {
   DashboardJson j(body, 1024);
   j << "{\"updateUrl\":" << q(UPDATE_BASE_URL);
   writeRestart(j, ctx_.restart);
+#ifdef ADBLOCK_POCKET_DISPLAY
+  writeDisplaySettings(j, ctx_.display);
+#endif
   j << ",\"blocklist\":{";
   writeBlocklistSettings(j, bl);
   j << "}";
