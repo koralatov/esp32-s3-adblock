@@ -42,6 +42,8 @@ pio device monitor -e esp32s3_usb_a
 Flash the factory image at `0x0` using the Espressif web flasher, then use
 `.pio/build/esp32s3_usb_a/firmware.bin` for manual dashboard updates. Automatic
 firmware release checks are disabled for this variant; blocklist updates are unaffected.
+See [docs/USB_A.md](../../../docs/USB_A.md) for the wiring profile, first-boot setup,
+manual updates and display behaviour.
 
 ## USB upload (board connected)
 
@@ -90,7 +92,7 @@ downloads it itself).
 
 ## OTA
 
-- Dashboard: _Device → Install a firmware file manually → Flash firmware_ with `.pio/build/esp32s3/firmware.bin`.
+- Dashboard: _Device → Install a firmware file manually → Flash firmware_ with `.pio/build/esp32s3/firmware.bin` (standard) or `.pio/build/esp32s3_usb_a/firmware.bin` (USB-A). Never cross-flash the variants or upload a factory image through the dashboard.
 - API (session cookie from the browser, or `-u admin:<password>`):
   `curl -b 'ab_session=<token>' -H 'X-Requested-With: adblock' -H 'Origin: http://s3adblock.local' -F 'f=@.pio/build/esp32s3/firmware.bin' http://s3adblock.local/api/firmware`.
   Sessions live in RAM: the reboot after the upload logs every browser out.

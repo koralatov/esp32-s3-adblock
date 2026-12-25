@@ -42,7 +42,7 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 | **Quick setup**                        | Flash from Chrome/Edge with one click, pick your Wi-Fi on your phone, set a password, point the router at it. |
 | **Blocks for the whole network**       | Up to **900,000 domains** in PSRAM; one entry blocks a domain and all its subdomains.                         |
 | **Your ISP stops seeing your lookups** | Allowed queries leave encrypted (DNS-over-TLS, with DNS-over-HTTPS fallback), unlike a plain sinkhole.        |
-| **Maintenance-free**                   | The blocklist updates itself daily; firmware updates are one button on the dashboard, with rollback.          |
+| **Maintenance-free**                   | The blocklist updates itself daily; firmware updates via the dashboard, with rollback (USB-A: manual file).          |
 | **Fast**                               | Blocklist and answer cache live in RAM: repeat lookups are answered in milliseconds.                          |
 | **Dashboard**                          | `http://s3adblock.local`: live stats, clients, your own block/allow rules, pause blocking, settings.          |
 | **Temporary DNS rewrites**             | Point a name at your own IP or another domain for 15 min to 24 h (`nas.home → 192.168.1.20`); ends by itself. |
@@ -62,6 +62,7 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 ## Contents
 
 - [How it compares](#how-it-compares)
+- [USB-A Pocket Dongle S3](#usb-a-pocket-dongle-s3)
 - [Quick start](#quick-start)
 - [Features](#features)
 - [Hardware and requirements](#hardware)
@@ -89,34 +90,21 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 
 ## USB-A Pocket Dongle S3
 
-The USB-A variant uses the same 16 MB flash and 8 MB octal PSRAM configuration, but
-routes the serial console through native USB. The LCD is off by default. In
-_Device → Display_, switch it on, choose a status/statistics/health/blocklist screen
-or rotate them, set brightness and an optional timeout. Save again to wake it;
-`Illuminate on a fault` optionally overrides the timeout during a detected problem.
-The display settings are local to the device and not included in settings backups.
-The ST7735 wiring profile (GPIO 10–14, backlight 38) is experimental until tested on
-the device; the LCD driver is initialised only if needed.
+The USB-A Pocket Dongle S3 (16 MB flash, 8 MB octal PSRAM) uses the separate
+`esp32s3_usb_a` build target. It provides serial logging over native USB and an
+optional, normally off LCD. The rest of the blocker works the same way as the
+standard board.
 
-```bash
-pio run -e esp32s3_usb_a
-tools/make_factory.sh factory-esp32s3-usb-a.bin esp32s3_usb_a
-```
-
-For a first installation, connect the dongle to a computer and use the
-[Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome or Edge.
-Select the dongle's USB serial port and flash `factory-esp32s3-usb-a.bin` at
-`0x0`. Reconnect to its serial console at 115200 baud and reset if you missed the
-setup code. In download mode, use the device's BOOT and reset controls if needed.
-
-For subsequent updates upload `.pio/build/esp32s3_usb_a/firmware.bin` through
-_Device → Install a firmware file manually_. Use only USB-A firmware for this target.
-Upstream firmware release checks are disabled to avoid suggesting the UART build;
-daily blocklist updates continue as before.
+Use the [USB-A installation and display guide](docs/USB_A.md) to build, flash and
+update this variant. The standard browser installer and automatic firmware update
+feed are for the UART build, not the USB-A dongle.
 
 ## Quick start
 
-You need an **ESP32-S3-DevKitC-1 (N16R8)** (or another board with that module), a USB
+For the USB-A Pocket Dongle S3, follow the [USB-A installation guide](docs/USB_A.md)
+for flashing and the serial console, then continue with Wi-Fi setup below.
+
+For the standard target, you need an **ESP32-S3-DevKitC-1 (N16R8)** (or another board with that module), a USB
 data cable, a **2.4 GHz Wi-Fi** network and **admin access to your router**.
 
 ### 1. Flash
@@ -240,6 +228,7 @@ and the _Overview_ should show a rising share of queries blocked.
 | ------------------------------------------ | ----------- | ------------------------------------------------------- |
 | **ESP32-S3-DevKitC-1, WROOM-1-N16R8**      | Supported   | 16 MB flash, 8 MB octal PSRAM.                          |
 | Other ESP32-S3 boards with an N16R8 module | Should work | Needs 16 MB flash and 8 MB **octal** PSRAM (`qio_opi`). |
+| **USB-A Pocket Dongle S3 (N16R8)** | Experimental | Native USB CDC, tested LCD wiring profile; use [the USB-A target](docs/USB_A.md). |
 
 Only the ESP32-S3 is supported: the blocklist and DNS cache live in PSRAM, and the
 partition table needs 16 MB of flash.
@@ -515,6 +504,10 @@ Upload `my.bin` under _Blocklist & rules → Upload list_, or host it on HTTPS a
 bigger list, Hagezi's `pro-onlydomains.txt` (~370k) fits easily on the S3.
 
 ## Updating firmware
+
+**USB-A Pocket Dongle S3:** use the [USB-A manual update instructions](docs/USB_A.md#updating-an-existing-dongle).
+Do not use the UART release image or standard browser installer. The following
+instructions are for the standard target.
 
 - **From the dashboard (v0.1.2 and later):** the dashboard checks for a newer release
   when it opens (since v0.2.0; older versions: _Device → Check for updates_) and shows
