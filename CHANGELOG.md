@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Put the optional LCD controller to sleep after timeout or switch-off, stop
+  collecting unused display statistics, and restore the selected screen promptly
+  when a fault clears. Debounce sustained high temperature with hysteresis.
+
 - Poll dashboard statistics every ten seconds while visible and every minute in background
   tabs, and avoid overlapping refreshes. Visible upstream tests refresh every second.
 - Build dashboard JSON directly into a growing buffer, avoiding temporary strings and

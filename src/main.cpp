@@ -700,41 +700,75 @@ void updateDisplay() {
   const uint64_t now = static_cast<uint64_t>(esp_timer_get_time()) / 1000u;
   if (now - last < 1000u) return;
   last = now;
-  const display::Settings settings = gDisplay.settings();
+  display::Cycle cycle;
+  if (!gDisplay.prepare(now, cycle)) return;
   platform::DisplaySnapshot s;
-  if (settings.enabled || settings.faultWake) {
-    snprintf(s.hostname, sizeof(s.hostname), "%s", gHostname);
+  static display::TemperatureAlarm heat;
+  // Do not sample anything when normally off and fault wake is disabled.
+  // If fault wake is enabled, collect only health data until there is a fault.
+  const bool monitor = cycle.monitorFault();
+  const bool normalDraw = gDisplay.needsSnapshot(now, cycle, nullptr);
+  if (monitor || normalDraw) {
     s.wifi = WiFi.status() == WL_CONNECTED;
-    if (s.wifi) {
-      snprintf(s.ip, sizeof(s.ip), "%s", WiFi.localIP().toString().c_str());
-      s.rssi = WiFi.RSSI();
+    s.uptimeS = static_cast<uint32_t>(now / 1000u);
+    const auto normalPanel = cycle.panel(false);
+    if (monitor || (normalDraw && normalPanel == display::Panel::kStatus)) {
+      const app::UpstreamSnapshot us = gDns->upstreams();
+      s.plainFallback = us.plainFallback;
+      if (monitor) {
+        s.temperature = temperatureRead();
+        const bool hot = heat.update(s.temperature);
+        const app::BlocklistHealth bl = gBlocklist->health();
+        if (!s.wifi)
+          s.fault = "Wi-Fi disconnected";
+        else if (!gDns->running())
+          s.fault = "DNS unavailable";
+        else if (s.plainFallback)
+          s.fault = "Plain DNS fallback";
+        else if (us.count && !diag::anyEncryptedHealthy(us.status, us.count))
+          s.fault = "Upstream unavailable";
+        else if (hot)
+          s.fault = "High temperature";
+        else if (s.uptimeS >= 60u && (!bl.entries || (bl.lastAttempt && !bl.lastOk)))
+          s.fault = "Blocklist problem";
+      }
     }
-    s.uptimeS = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
-    s.blocking = gClients.blockingOn();
-    s.temperature = temperatureRead();
-    const app::DnsStats d = gDns->stats();
-    s.queries = d.queries;
-    s.blocked = d.blocked;
-    const app::UpstreamSnapshot us = gDns->upstreams();
-    s.plainFallback = us.plainFallback;
-    const app::BlocklistHealth bl = gBlocklist->health();
-    s.entries = bl.entries;
-    s.listOk = bl.lastOk;
-    s.lastSuccessDate = bl.lastSuccessDate;
-    if (!s.wifi)
-      s.fault = "Wi-Fi disconnected";
-    else if (!gDns->running())
-      s.fault = "DNS unavailable";
-    else if (s.plainFallback)
-      s.fault = "Plain DNS fallback";
-    else if (us.count && !diag::anyEncryptedHealthy(us.status, us.count))
-      s.fault = "Upstream unavailable";
-    else if (s.temperature > 80.0f)
-      s.fault = "High temperature";
-    else if (s.uptimeS >= 60u && (!bl.entries || (bl.lastAttempt && !bl.lastOk)))
-      s.fault = "Blocklist problem";
+    if (!monitor) heat.reset();
+    if (gDisplay.needsSnapshot(now, cycle, s.fault)) {
+      switch (cycle.panel(s.fault != nullptr)) {
+        case display::Panel::kStatus: {
+          snprintf(s.hostname, sizeof(s.hostname), "%s", gHostname);
+          if (s.wifi) {
+            const IPAddress ip = WiFi.localIP();
+            snprintf(s.ip, sizeof(s.ip), "%u.%u.%u.%u", static_cast<unsigned>(ip[0]),
+                     static_cast<unsigned>(ip[1]), static_cast<unsigned>(ip[2]),
+                     static_cast<unsigned>(ip[3]));
+            s.rssi = WiFi.RSSI();
+          }
+          s.blocking = gClients.blockingOn();
+          break;
+        }
+        case display::Panel::kStats: {
+          const app::DnsStats d = gDns->stats();
+          s.queries = d.queries;
+          s.blocked = d.blocked;
+          break;
+        }
+        case display::Panel::kBlocklist: {
+          const app::BlocklistHealth bl = gBlocklist->health();
+          s.entries = bl.entries;
+          s.listOk = bl.lastOk;
+          s.lastSuccessDate = bl.lastSuccessDate;
+          break;
+        }
+        case display::Panel::kHealth:
+        case display::Panel::kRotate: break;
+      }
+    }
+  } else {
+    heat.reset();
   }
-  gDisplay.tick(now, s);
+  gDisplay.tick(now, cycle, s);
 }
 #endif
 
