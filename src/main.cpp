@@ -781,6 +781,9 @@ void loop() {
   }
   esp_task_wdt_reset();
   gClients.tick();
+#ifdef ADBLOCK_POCKET_DISPLAY
+  updateDisplay();
+#endif
   static uint32_t lastSlow = 0;
   if (millis() - lastSlow > 2000) {
     lastSlow = millis();
@@ -806,9 +809,6 @@ void loop() {
     sampleHealthMinutely();
   }
   gBlocklist->loop();  // daily update (feeds the watchdog itself)
-#ifdef ADBLOCK_POCKET_DISPLAY
-  updateDisplay();
-#endif
 #ifdef ADBLOCK_SELFTEST
   if (gSelftestDownload.load()) {  // what EspHttpClient::get() does around a stuck open()
     platform::WatchdogPause noWatchdog;
