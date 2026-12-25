@@ -67,6 +67,53 @@ class DashboardPageTest(unittest.TestCase):
         self.assertEqual(self.html.count("method:'POST'"), 1)
         self.assertIn("'X-Requested-With':'adblock'", self.html)
 
+    def test_lcd_controls_hidden_without_hardware(self):
+        self.assertIn("id=lcdCard hidden", self.html)
+        self.assertIn("$('lcdCard').hidden=!s.display", self.html)
+        self.assertIn("api('/api/display',data,null,", self.html)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_lcd_settings_follow_device_without_overwriting_edits(self):
+        start = self.html.index("let lcdEdit=")
+        end = self.html.index("function render(s)", start)
+        js = (
+            r"""
+        const assert = require('node:assert/strict');
+        const f = {enabled:{},fault:{},brightness:{},panel:{},timeout:{}};
+        const fields = {lcdCard:{},lcdForm:{elements:f}}, $ = id => fields[id];
+        let success = false;
+        async function api(path,data,body,onSuccess) {
+            assert.equal(path,'/api/display');
+            if(success)onSuccess();
+        }
+        """
+            + self.html[start:end]
+            + r"""
+        (async()=>{
+            const saved = {display:{enabled:true,fault:false,brightness:25,panel:4,timeout:60}};
+            syncDisplay({});
+            assert.equal(fields.lcdCard.hidden,true);
+            syncDisplay(saved);
+            assert.equal(fields.lcdCard.hidden,false);
+            assert.equal(f.brightness.value,25);
+            f.brightness.value=50;
+            fields.lcdForm.oninput();
+            syncDisplay(saved);
+            assert.equal(f.brightness.value,50);
+            const e={target:fields.lcdForm,preventDefault(){}};
+            await fields.lcdForm.onsubmit(e);
+            syncDisplay(saved);
+            assert.equal(f.brightness.value,50);
+            success=true;
+            await fields.lcdForm.onsubmit(e);
+            syncDisplay({...saved,display:{...saved.display,enabled:false}});
+            assert.equal(f.enabled.checked,false);
+        })().catch(e=>{console.error(e);process.exitCode=1});
+        """
+        )
+        r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_light_and_dark_tokens(self):
         self.assertIn("prefers-color-scheme:dark", self.html)
         self.assertIn(":root[data-theme=dark]", self.html)
@@ -92,6 +139,7 @@ class DashboardPageTest(unittest.TestCase):
         self.assertIn('route("/api/stats/settings", HTTP_GET', src)
         self.assertIn("writeRules(", settings)
         self.assertIn("writeBlocklistSettings(", settings)
+        self.assertIn("writeDisplaySettings(", settings)
         self.assertNotIn("ctx_.dns->", settings)
         self.assertNotIn("ctx_.clients->", settings)
         self.assertNotIn("ctx_.rewrites->", settings)
@@ -313,6 +361,7 @@ class DashboardPageTest(unittest.TestCase):
                 s.blocklist.time = '02:00';
                 s.updateUrl = 'https://example.org/update';
                 s.restart = {summary: 'boot'};
+                s.display = {enabled: true};
             }
             return s;
         }
@@ -331,6 +380,7 @@ class DashboardPageTest(unittest.TestCase):
             assert.equal(last.blocklist.url, 'https://example.org/list');
             assert.equal(last.blocklist.time, '02:00');
             assert.equal(last.restart.summary, 'boot');
+            assert.equal(last.display.enabled, true);
             assert.equal(last.clients[0].allowed, uptime);
             assert.equal(last.rewrites.items[0].s, uptime);
             rule = 'new.example';
@@ -533,6 +583,11 @@ class DashboardServerTest(unittest.TestCase):
                     or "!uploadAuthorized_" in before,
                     f"{fn}: uploadProgress() reachable without auth",
                 )
+
+    def test_display_changes_require_authentication(self):
+        route = self.src[self.src.index('route("/api/display", HTTP_POST') :]
+        self.assertIn("guard(Access::kAuth)", route[:200])
+        self.assertIn("display::parse", route[:700])
 
     def test_page_csp(self):
         for d in (

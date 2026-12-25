@@ -205,6 +205,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:12.5px;margin-top:8
 <div class=row><button id=upFlash class=primary hidden>Download &amp; install</button><button id=upCheck class=ghost hidden>Check again</button></div>
 <details><summary>Install a firmware file manually</summary><div class=row><input type=file id=fwFile accept=.bin aria-label="Firmware file"><button id=fwUpload>Flash firmware</button></div>
 <div class=hint>The device reboots and rolls back if the new firmware is unhealthy.</div></details></div>
+<div class=card id=lcdCard hidden><h3>Display</h3><form id=lcdForm>
+<label class=chk><input type=checkbox name=enabled> Screen on</label>
+<label class=chk><input type=checkbox name=fault> Illuminate on a fault</label>
+<div class=row><label class=fld>Brightness (%)<input name=brightness type=number min=1 max=100 required></label>
+<label class=fld>Screen<select name=panel><option value=0>Status<option value=1>DNS statistics<option value=2>Device status<option value=3>Blocklist<option value=4>Rotate screens</select></label>
+<label class=fld>Screen timeout<select name=timeout><option value=0>Never<option value=30>30 seconds<option value=60>1 minute<option value=300>5 minutes<option value=900>15 minutes</select></label></div>
+<div class=row><button class=primary>Save display settings</button><span class=hint>Save again to wake the screen. Fault illumination overrides the timeout.</span></div></form></div>
 <div class=card><h3>Health</h3><div id=dev></div></div>
 <div class=card><h3>Maintenance</h3><div class=row><button id=flush>Flush DNS cache</button><button id=reboot>Reboot</button><button id=forget class=danger>Forget Wi-Fi</button></div>
 <h3 style=margin-top:14px>Change password</h3><div class=row><input id=pCur type=password placeholder=current autocomplete=current-password aria-label="Current password"><input id=pNew type=password placeholder="new (10+ characters)" autocomplete=new-password aria-label="New password"><button id=pSave>Change</button></div></div>
@@ -262,9 +269,7 @@ function record(s){const now=Date.now(),d=s.dns,p=hist[hist.length-1];
  hist.push({t:now,q:d.queries,b:d.blocked});while(hist.length&&now-hist[0].t>WINDOW)hist.shift();
  for(const u of s.upstreams){if(!u.ok&&!u.failed)continue;const a=lat[u.name]||(lat[u.name]=[]);a.push(u.latencyMs);if(a.length>40)a.shift()}
  try{sessionStorage.setItem('ab.hist',JSON.stringify({s:hist,l:lat}))}catch(e){}}
-// Per-minute rates over a ~20 s sliding window (smooths the 10 s polls). Samples also come
-// from button presses and logins, a moment apart: a rate over under 10 s would scale a
-// few queries up to thousands a minute, so those points wait for more history.
+// Smooth rates over ~20 s; avoid scaling samples less than 10 s apart.
 function rates(){const out=[];let j=0;for(let i=1;i<hist.length;i++){const z=hist[i];while(j+1<i&&z.t-hist[j+1].t>=20000)j++;
  const a=hist[j],dt=(z.t-a.t)/60000;if(dt<10000/60000)continue;
  const q=(z.q-a.q)/dt,b=(z.b-a.b)/dt;out.push({t:z.t,a:Math.max(0,q-b),b:Math.max(0,b)})}return out}
@@ -426,7 +431,7 @@ async function readStats(){
  if(!full&&!s.rules&&(s.hostname!==last.hostname||s.version!==last.version||s.uptimeSec<last.uptimeSec)){
   s=await fetchStats('/api/stats');if(!s)return null}
  if(s.rules){fullAt=Date.now();return s}
- return {...s,updateUrl:last.updateUrl,restart:last.restart,rules:last.rules,
+ return {...s,updateUrl:last.updateUrl,restart:last.restart,rules:last.rules,display:last.display,
   blocklist:{...last.blocklist,...s.blocklist}}}
 async function loadStats(){let s;
  try{s=await readStats();if(!s)return}catch(e){requestFullStats();setAuth('in');$('offline').hidden=false;setPill('pUp','offline','bad');return}
@@ -436,7 +441,14 @@ async function loadStats(){let s;
   tpSet('rbTime',c.rb_time||'04:00');syncTz();syncRb();cfgLoaded=true}catch(e){}}
  if(cfgLoaded)syncHost(s.hostname)}
 let renderedRules=null;
-function render(s){const d=s.dns,bl=s.blocklist;
+let lcdEdit=0,lcdSaved=0;
+$('lcdForm').oninput=()=>{lcdEdit++};
+$('lcdForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,edit=lcdEdit;
+ const data={enabled:f.enabled.checked?'1':'0',fault:f.fault.checked?'1':'0',brightness:f.brightness.value,panel:f.panel.value,timeout:f.timeout.value};
+ await api('/api/display',data,null,()=>{lcdSaved=edit})};
+function syncDisplay(s){$('lcdCard').hidden=!s.display;if(!s.display||lcdEdit!==lcdSaved)return;const f=$('lcdForm').elements,d=s.display;
+ f.enabled.checked=d.enabled;f.fault.checked=d.fault;f.brightness.value=d.brightness;f.panel.value=d.panel;f.timeout.value=d.timeout}
+function render(s){const d=s.dns,bl=s.blocklist;syncDisplay(s);
  document.title=(s.blocking?'':'(paused) ')+'AdBlock · '+s.hostname;
  setPill('pBlock',s.blocking?'blocking on':(s.resumeIn?'paused · '+Math.ceil(s.resumeIn/60)+' min left':'paused'),s.blocking?'good':'warn');
  const enc=s.upstreams.find(u=>u.encrypted&&u.state==='up');
@@ -534,10 +546,7 @@ $('blNow').onclick=()=>api('/api/blocklist/update');
 function upload(path,input){const f=$(input).files[0];if(!f)return toast('choose a file first',true);const fd=new FormData();fd.append('f',f);toast('uploading '+(f.size/1048576).toFixed(2)+' MB...');api(path,null,fd)}
 $('blUpload').onclick=()=>upload('/api/blocklist/upload','blFile');
 
-// Updates: checked automatically when the page loads. The browser fetches update.json
-// and the firmware from the update site (GitHub Pages: release downloads send no CORS
-// headers), keeps it in memory and sends it through the normal upload, so the same
-// health check and rollback apply.
+// The browser fetches updates from Pages and uploads through normal OTA with rollback.
 let upd=null;
 function verCmp(a,b){const p=v=>String(v).replace(/^v/,'').split(/[-+]/)[0].split('.').map(n=>parseInt(n,10)||0);const x=p(a),y=p(b);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
 function updState(icon,title,detail,link){const box=$('upd'),txt=el('div');txt.append(el('b',title));if(detail)txt.append(el('div',detail,'hint'));
