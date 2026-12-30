@@ -3,8 +3,7 @@
 This guide is for the [USB-A Pocket Dongle S3](https://www.aliexpress.com/item/1005009024098181.html)
 with **16 MB flash and 8 MB octal PSRAM** (N16R8). The firmware target is `esp32s3_usb_a`. It enables the ESP32-S3's
 native USB Serial/JTAG CDC console at boot, rather than routing the application
-log to UART0. The integrated LCD backlight is switched off at startup; this build does not
-include a display driver.
+log to UART0. The optional LCD uses a board-specific ST7735 wiring profile.
 
 The USB-A connector can power the blocker from a stable 5 V USB supply (including
 a router's USB port). Wi-Fi, not USB, carries DNS and dashboard traffic. For
@@ -87,20 +86,73 @@ images are presently available from source builds or CI artifacts; publishing
 separately named versioned images in upstream releases and providing a
 hardware-aware updater are follow-up release tasks.
 
+## LCD controls
+
+The display remains off by default. On the USB-A target, open _Device → Display_:
+
+| Setting | Behaviour |
+| --- | --- |
+| Screen on | Enable the display; untick to switch it off. |
+| Brightness (%) | 1–100%, using the backlight PWM. |
+| Screen | Status, DNS statistics, Device status (health), Blocklist, or Rotate screens (every 10 seconds). |
+| Screen timeout | Never, 30 seconds, 1 minute (default), 5 minutes, or 15 minutes. |
+| Illuminate on a fault | Show device health even if the screen is off or its timeout has expired. |
+
+Click _Save display settings_ to apply the changes or wake a timed-out display.
+The screen controller sleeps when no longer needed and is woken before the
+backlight is enabled again. When a fault clears, the previous display selection
+returns if the original timeout permits; otherwise it goes back to sleep. Health
+indications include Wi-Fi/DNS availability, encrypted upstream health, blocklist
+problems and sustained high temperature. A high-temperature warning uses three
+consecutive readings above 80°C and clears after three at or below 75°C; the
+processor's internal sensor is not an ambient thermometer.
+
+Display preferences persist across normal reboots and application updates and
+are device-local (excluded from configuration backup/import). If the firmware
+restarts after a crash, the display and fault illumination are disabled to
+avoid repeated LCD-related failures. Enable them manually after checking the
+restart information in the dashboard. The driver is initialised only when
+needed, runs in the maintenance task rather than the DNS or web tasks, and
+collects only the data needed for a refresh or fault monitoring. Display updates
+may pause while the maintenance task performs a lengthy blocklist download.
+
+If the Display section is missing immediately after updating, reload the
+dashboard (try a private browser window to rule out a cached page) and confirm
+that the USB-A build is installed.
+
 ## Hardware profile
 
-The GPIO 38 backlight is active high and is switched off during setup. This
-profile was tested on the linked N16R8 dongle; other USB-A ESP32-S3 boards may
-have different wiring, flash sizes, and PSRAM configurations.
+The following profile was tested on the particular Pocket Dongle S3 hardware
+used to develop the variant. Other USB-A ESP32-S3 boards may have different
+displays, wiring, flash sizes, or PSRAM configurations; their compatibility
+is not implied.
+
+| ST7735 signal | ESP32-S3 GPIO |
+| --- | ---: |
+| SPI clock (SCLK) | 10 |
+| SPI data (MOSI) | 11 |
+| Chip select (CS) | 12 |
+| Data/command (DC) | 13 |
+| Reset (RST) | 14 |
+| Backlight (active high) | 38 |
+
+The LCD uses the ST7735 160 × 80 mini-panel profile, hardware SPI at 10 MHz,
+and an Adafruit driver. Native hardware USB CDC remains separate from the
+LCD interface. Do not enable this display profile on other boards without
+checking their wiring.
 
 ## Troubleshooting
 
 - **No application log:** check that you flashed the USB-A image rather than
   the UART build, and reopen the CDC serial port after reset.
+- **No display:** confirm Screen on is selected, brightness is above zero, and
+  Save display settings has been clicked. Check the last restart reason if the
+  setting was disabled after a crash.
 - **Flash verification fails:** check the USB port, close any active monitor,
   reconnect in bootloader mode, and try a lower baud rate.
 - **Unexpected restarts or excessive heat:** check the USB supply and ventilation,
-  then inspect the dashboard health information and serial log.
+  then inspect the dashboard health information and serial log. The LCD can be
+  switched off without stopping DNS service.
 
 For normal network configuration, see [the main README](../README.md) and
 [router setup](ROUTER_SETUP.md).

@@ -92,11 +92,11 @@ blocklist every day on its own**. No Raspberry Pi, no SD card, no OS to patch.
 
 The [USB-A Pocket Dongle S3](https://www.aliexpress.com/item/1005009024098181.html)
 (16 MB flash, 8 MB octal PSRAM) uses the separate
-`esp32s3_usb_a` build target. It provides serial logging over native USB and switches the
-LCD backlight off at startup (no display driver). The rest of the blocker works
-the same way as the standard board.
+`esp32s3_usb_a` build target. It provides serial logging over native USB and an
+optional, normally off LCD. The rest of the blocker works the same way as the
+standard board.
 
-Use the [USB-A installation guide](docs/USB_A.md) to build, flash and
+Use the [USB-A installation and display guide](docs/USB_A.md) to build, flash and
 update this variant. The standard browser installer and automatic firmware update
 feed are for the UART build, not the USB-A dongle.
 
@@ -234,7 +234,7 @@ and the _Overview_ should show a rising share of queries blocked.
 | ------------------------------------------ | ----------- | ------------------------------------------------------- |
 | **ESP32-S3-DevKitC-1, WROOM-1-N16R8**      | Supported   | 16 MB flash, 8 MB octal PSRAM.                          |
 | Other ESP32-S3 boards with an N16R8 module | Should work | Needs 16 MB flash and 8 MB **octal** PSRAM (`qio_opi`). |
-| **USB-A Pocket Dongle S3 (N16R8)** | Experimental | Native USB CDC, LCD backlight disabled; use [the USB-A target](docs/USB_A.md). |
+| **USB-A Pocket Dongle S3 (N16R8)** | Experimental | Native USB CDC, tested LCD wiring profile; use [the USB-A target](docs/USB_A.md). |
 
 Only the ESP32-S3 is supported: the blocklist and DNS cache live in PSRAM, and the
 partition table needs 16 MB of flash.

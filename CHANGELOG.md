@@ -11,6 +11,14 @@ All notable changes to this project are documented here. The format follows
 - Dedicated `esp32s3_usb_a` firmware target for the Pocket Dongle S3 (N16R8), with
   native USB CDC serial logging, a factory image and manual dashboard firmware updates.
 - Switch off the Pocket Dongle S3 LCD backlight (GPIO 38) at startup.
+- Experimental Pocket Dongle LCD status, statistics, health and blocklist screens,
+  with persistent local display controls. The display remains off by default.
+
+### Changed
+
+- Put the optional LCD controller to sleep after timeout or switch-off, stop
+  collecting unused display statistics, and restore the selected screen promptly
+  when a fault clears. Debounce sustained high temperature with hysteresis.
 
 ### Fixed
 

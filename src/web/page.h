@@ -208,6 +208,13 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <div class=row><button id=upFlash class=primary hidden>Download &amp; install</button><button id=upCheck class=ghost hidden>Check again</button></div>
 <details><summary>Install a firmware file manually</summary><div class=row><input type=file id=fwFile accept=.bin aria-label="Firmware file"><button id=fwUpload>Flash firmware</button></div>
 <div class=hint>The device reboots and rolls back if the new firmware is unhealthy.</div></details></div>
+<div class=card id=lcdCard hidden><h3>Display</h3><form id=lcdForm>
+<label class=chk><input type=checkbox name=enabled> Screen on</label>
+<label class=chk><input type=checkbox name=fault> Illuminate on a fault</label>
+<div class=row><label class=fld>Brightness (%)<input name=brightness type=number min=1 max=100 required></label>
+<label class=fld>Screen<select name=panel><option value=0>Status<option value=1>DNS statistics<option value=2>Device status<option value=3>Blocklist<option value=4>Rotate screens</select></label>
+<label class=fld>Screen timeout<select name=timeout><option value=0>Never<option value=30>30 seconds<option value=60>1 minute<option value=300>5 minutes<option value=900>15 minutes</select></label></div>
+<div class=row><button class=primary>Save display settings</button><span class=hint>Save again to wake the screen. Fault illumination overrides the timeout.</span></div></form></div>
 <div class=card><h3>Health</h3><div id=dev></div></div>
 <div class=card><h3>Maintenance</h3><div class=row><button id=flush>Flush DNS cache</button><button id=reboot>Reboot</button><button id=forget class=danger>Forget Wi-Fi</button></div>
 <h3 style=margin-top:14px>Change password</h3><div class=row><input id=pCur type=password placeholder=current autocomplete=current-password aria-label="Current password"><input id=pNew type=password placeholder="new (10+ characters)" autocomplete=new-password aria-label="New password"><button id=pSave>Change</button></div></div>
@@ -227,7 +234,7 @@ function post(path,data,body){
 async function api(path,data,body,onSuccess){
  try{const r=await post(path,data,body);const t=await r.text();if(r.status===401){setAuth('out');toast('Session ended. Log in again.',true);return false}
  toast(t||r.statusText,!r.ok);if(r.ok){if(onSuccess)onSuccess(t);requestFullStats();load()}return r.ok}catch(e){toast('request failed: '+e.message,true);return false}}
-// Login: nothing but the form shows until /api/stats answers with the session cookie.
+// Login:
 function setAuth(a){if(document.body.dataset.auth===a)return;document.body.dataset.auth=a;if(a==='out'){requestFullStats();last=null;$('loginForm').user.focus()}}
 $('loginForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button'),err=$('loginErr');b.disabled=true;err.hidden=true;
  try{const r=await post('/api/login',{user:f.user.value.trim(),pass:f.pass.value});
@@ -245,12 +252,10 @@ function setPill(id,text,state){const p=$(id);p.className='pill is-'+state;p.las
 function key(color,label,val,line){const k=el('span',undefined,'key');k.append(el('i',undefined,line?'ln':'sw'));k.firstChild.style.background=color;k.append(label);if(val!==undefined){k.append(' ',el('b',val))}return k}
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
 
-// Theme: auto (OS) / light / dark, remembered in this browser only.
 const themes=['auto','light','dark'];let theme='auto';try{theme=localStorage.getItem('ab.theme')||'auto'}catch(e){}
 function applyTheme(){if(theme==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme;$('theme').title='Theme: '+theme}
 $('theme').onclick=()=>{theme=themes[(themes.indexOf(theme)+1)%3];try{localStorage.setItem('ab.theme',theme)}catch(e){}applyTheme();if(last)render(last)};applyTheme();
 
-// Section nav highlights the section in view.
 const navLinks=[...document.querySelectorAll('nav.tabs a')];
 const sections=[...document.querySelectorAll('main section')];let navT=0;
 function navSync(){navT=0;let cur=sections[0];for(const s of sections)if(s.getBoundingClientRect().top<=130)cur=s;
@@ -265,9 +270,7 @@ function record(s){const now=Date.now(),d=s.dns,p=hist[hist.length-1];
  hist.push({t:now,q:d.queries,b:d.blocked});while(hist.length&&now-hist[0].t>WINDOW)hist.shift();
  for(const u of s.upstreams){if(!u.ok&&!u.failed)continue;const a=lat[u.name]||(lat[u.name]=[]);a.push(u.latencyMs);if(a.length>40)a.shift()}
  try{sessionStorage.setItem('ab.hist',JSON.stringify({s:hist,l:lat}))}catch(e){}}
-// Per-minute rates over a ~20 s sliding window (smooths the 10 s polls). Samples also come
-// from button presses and logins, a moment apart: a rate over under 10 s would scale a
-// few queries up to thousands a minute, so those points wait for more history.
+// Smooth rates over ~20 s; avoid scaling samples less than 10 s apart.
 function rates(){const out=[];let j=0;for(let i=1;i<hist.length;i++){const z=hist[i];while(j+1<i&&z.t-hist[j+1].t>=20000)j++;
  const a=hist[j],dt=(z.t-a.t)/60000;if(dt<10000/60000)continue;
  const q=(z.q-a.q)/dt,b=(z.b-a.b)/dt;out.push({t:z.t,a:Math.max(0,q-b),b:Math.max(0,b)})}return out}
@@ -392,7 +395,6 @@ function syncTz(){const v=$('cfg').elements.tz.value,known=TZ.some(z=>z[1]===v)&
  const u=$('tzUse');u.hidden=!myZone||myZone[1]===v;if(myZone)u.textContent='Use this browser\'s time zone: '+myZone[0]}
 $('tzSel').onchange=()=>{const v=$('tzSel').value;if(v)$('cfg').elements.tz.value=v;syncTz();if(!v){$('tzRow').hidden=false;$('tzHint').hidden=false;$('cfg').elements.tz.focus()}};
 $('tzUse').onclick=()=>{$('cfg').elements.tz.value=myZone[1];syncTz();toast('Time zone set to '+myZone[0]+'. Save settings to apply.')};
-// Backup & restore: one JSON file (Device card).
 $('exp').onclick=async()=>{try{const r=await fetch('/api/settings/export',{cache:'no-store'});if(r.status===401){setAuth('out');return}if(!r.ok)throw Error(await r.text()||r.statusText);
  const blob=await r.blob(),a=el('a'),m=/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')||'');a.href=URL.createObjectURL(blob);a.download=m?m[1]:'adblock-settings.json';
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Settings exported to '+a.download)}catch(e){toast('export failed: '+e.message,true)}};
@@ -432,7 +434,7 @@ async function readStats(){
  if(!full&&!s.rules&&(s.hostname!==last.hostname||s.version!==last.version||s.uptimeSec<last.uptimeSec)){
   s=await fetchStats('/api/stats');if(!s)return null}
  if(s.rules){fullAt=Date.now();return s}
- return {...s,updateUrl:last.updateUrl,restart:last.restart,rules:last.rules,
+ return {...s,updateUrl:last.updateUrl,restart:last.restart,rules:last.rules,display:last.display,
   blocklist:{...last.blocklist,...s.blocklist}}}
 async function loadStats(){let s;
  try{s=await readStats();if(!s)return}catch(e){requestFullStats();setAuth('in');$('offline').hidden=false;setPill('pUp','offline','bad');return}
@@ -442,19 +444,24 @@ async function loadStats(){let s;
   tpSet('rbTime',c.rb_time||'04:00');syncTz();syncRb();syncIp();ipEdited=false;cfgLoaded=true}catch(e){}}
  if(cfgLoaded)syncHost(s.hostname)}
 let renderedRules=null;
-function render(s){const d=s.dns,bl=s.blocklist;
+let lcdEdit=0,lcdSaved=0;
+$('lcdForm').oninput=()=>{lcdEdit++};
+$('lcdForm').onsubmit=async e=>{e.preventDefault();const f=e.target.elements,edit=lcdEdit;
+ const data={enabled:f.enabled.checked?'1':'0',fault:f.fault.checked?'1':'0',brightness:f.brightness.value,panel:f.panel.value,timeout:f.timeout.value};
+ await api('/api/display',data,null,()=>{lcdSaved=edit})};
+function syncDisplay(s){$('lcdCard').hidden=!s.display;if(!s.display||lcdEdit!==lcdSaved)return;const f=$('lcdForm').elements,d=s.display;
+ f.enabled.checked=d.enabled;f.fault.checked=d.fault;f.brightness.value=d.brightness;f.panel.value=d.panel;f.timeout.value=d.timeout}
+function render(s){const d=s.dns,bl=s.blocklist;syncDisplay(s);
  document.title=(s.blocking?'':'(paused) ')+'AdBlock · '+s.hostname;
  setPill('pBlock',s.blocking?'blocking on':(s.resumeIn?'paused · '+Math.ceil(s.resumeIn/60)+' min left':'paused'),s.blocking?'good':'warn');
  const enc=s.upstreams.find(u=>u.encrypted&&u.state==='up');
  setPill('pUp',s.plainFallback?'plain DNS':(enc?'encrypted · '+enc.name:'encrypted DNS'),s.plainFallback?'bad':(enc?'good':'warn'));
  setPill('pClock',s.timeSynced?s.now:'clock not synced',s.timeSynced?'good':'warn');
  $('setup').hidden=!s.setupRequired;$('plainBanner').hidden=!s.plainFallback;
- // Hero + blocking control
  $('heroPct').textContent=pct(d.blocked,d.queries)+'%';
  $('heroSub').textContent=fmt(d.blocked)+' of '+fmt(d.queries)+' queries blocked since boot ('+s.uptime+')';
  const bs=$('blkState');bs.className='badge is-'+(s.blocking?'good':'warn');bs.replaceChildren(el('i',undefined,'dot'),s.blocking?'Blocking is on':(s.resumeIn?'Paused, resumes in '+Math.ceil(s.resumeIn/60)+' min':'Paused until you resume'));
  $('resume').hidden=s.blocking;
- // Tiles
  const r=rates();chartPts=r;const qr=r.slice(-24).map(p=>p.a+p.b),br=r.slice(-24).map(p=>p.b);
  const lastRate=r.length?Math.round(r[r.length-1].a+r[r.length-1].b):null;
  $('tiles').replaceChildren(
@@ -464,7 +471,6 @@ function render(s){const d=s.dns,bl=s.blocklist;
   tile('Failed lookups',compact(d.servfail),d.servfail?pct(d.servfail,d.queries)+'% answered SERVFAIL':'none since boot'),
   tile('Blocklist',compact(bl.entries),'domains '+(bl.inMemory?'in PSRAM':'from flash')),
   tile('Clients',fmt(s.clients.length),s.clients.filter(c=>c.banned).length+' banned'));
- // Chart legend + chart
  const lp=r[r.length-1];$('qLegend').replaceChildren(key('var(--s-allowed)','allowed',lp?Math.round(lp.a)+'/min':'–',1),key('var(--s-blocked)','blocked',lp?Math.round(lp.b)+'/min':'–',1));drawChart();
  // Answer breakdown (part of whole). Forwarded lookups that later failed also count as SERVFAIL.
  const parts=[['Blocked',d.blocked,'--s-blocked'],['Cache',d.cacheHits,'--s-cache'],['Forwarded',d.forwarded,'--s-fwd'],['Local',d.local,'--s-local']];
@@ -482,7 +488,6 @@ function render(s){const d=s.dns,bl=s.blocklist;
  $('upsMore').hidden=!idle.length;$('upsMore').firstChild.textContent=idle.length+' standby upstream'+(idle.length>1?'s':'');
  $('ups2').tBodies[0].replaceChildren(...idle.map(u=>{const tr=el('tr'),td=el('td');td.append(stateBadge(u.state));tr.append(el('td',u.name,'mono'),el('td',transport(u.name,u.encrypted)),td,tdT(u));return tr}));
  $('upTest').disabled=!!s.upstreamTest;$('upTest').textContent=s.upstreamTest?'Testing…':'Test all upstreams';
- // Blocklist
  const st=el('div',undefined,'badge is-'+(bl.lastOk?'good':'warn'));st.append(el('i',undefined,'dot'),'Last update '+bl.lastAttempt+': '+bl.lastResult);
  const dl=el('dl',undefined,'kv');for(const [k,v] of [['Domains',fmt(bl.entries)+(bl.inMemory?' (in PSRAM)':' (from flash)')],['Built',bl.built],['Next update','daily at '+bl.time]])dl.append(el('dt',k),el('dd',v));
  $('blInfo').replaceChildren(dl,el('div',undefined,'row'));$('blInfo').lastChild.append(st);
@@ -491,7 +496,6 @@ function render(s){const d=s.dns,bl=s.blocklist;
  if(renderedRules!==s.rules){renderedRules=s.rules;for(const [list,id] of [['block','ruleBlock'],['allow','ruleAllow']]){const items=s.rules[list];
   $(id).replaceChildren(...(items.length?items.map(dm=>{const c=el('span',undefined,'chip'),b=el('button','×');b.title='Remove '+dm;b.setAttribute('aria-label','Remove '+dm);b.onclick=()=>api('/api/rules/remove',{list,d:dm});c.append(el('span',dm,'mono'),b);return c}):[el('span','No rules yet','hint')]))}}
  renderClients();renderRewrites(s);
- // Device health
  const q=s.rssi>=-55?'excellent':s.rssi>=-67?'good':s.rssi>=-75?'fair':'weak',qp=Math.max(5,Math.min(100,(s.rssi+95)*100/60));
  const PSRAM=8388608,used=Math.max(0,PSRAM-s.psram);
  const dv=el('dl',undefined,'kv');for(const [k,v] of [['Address',s.hostname+'.local · '+s.ip],['Firmware','v'+s.version],['Uptime',s.uptime],['Temperature',s.temp+' °C'],['Free heap',fmt(s.heap)+' B (lowest '+fmt(s.heapMin)+' B, largest block '+fmt(s.heapBlock)+' B)']])dv.append(el('dt',k),el('dd',v));
@@ -516,7 +520,6 @@ function renderClients(){if(!last)return;const f=$('cFilter').value.trim().toLow
  if(!shown.length){const tr=el('tr'),td=el('td',list.length?'No client matches the filter':'No clients yet','hint');td.colSpan=6;tr.append(td);tb.append(tr)}}
 $('cFilter').oninput=renderClients;
 
-// Rewrites: time left comes from the device at each poll.
 function left(sec){const m=Math.ceil(sec/60),h=Math.floor(m/60);return sec<60?'under 1 min':h?h+' h'+(m%60?' '+(m%60)+' min':''):m+' min'}
 const KIND={ipv4:'IPv4',ipv6:'IPv6',alias:'alias'};
 function renderRewrites(s){const rw=s.rewrites||{items:[],max:64},tb=$('rwT').tBodies[0];
@@ -540,10 +543,7 @@ $('blNow').onclick=()=>api('/api/blocklist/update');
 function upload(path,input){const f=$(input).files[0];if(!f)return toast('choose a file first',true);const fd=new FormData();fd.append('f',f);toast('uploading '+(f.size/1048576).toFixed(2)+' MB...');api(path,null,fd)}
 $('blUpload').onclick=()=>upload('/api/blocklist/upload','blFile');
 
-// Updates: checked automatically when the page loads. The browser fetches update.json
-// and the firmware from the update site (GitHub Pages: release downloads send no CORS
-// headers), keeps it in memory and sends it through the normal upload, so the same
-// health check and rollback apply.
+// The browser fetches updates from Pages and uploads through normal OTA with rollback.
 let upd=null;
 function verCmp(a,b){const p=v=>String(v).replace(/^v/,'').split(/[-+]/)[0].split('.').map(n=>parseInt(n,10)||0);const x=p(a),y=p(b);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
 function updState(icon,title,detail,link){const box=$('upd'),txt=el('div');txt.append(el('b',title));if(detail)txt.append(el('div',detail,'hint'));
