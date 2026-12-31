@@ -171,12 +171,16 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <div class=tw><table id=clientT><thead><tr><th>Device</th><th>MAC</th><th class=n>Allowed</th><th class=n>Blocked</th><th style=width:22%>Share</th><th></th></tr></thead><tbody></tbody></table></div></div></section>
 
 <section id=settings><h2>Settings</h2><form id=cfg class=grid>
+<fieldset id=power style="grid-column:1/-1"><legend>Power saving</legend>
+<div class=row><label class=fld>CPU speed<select id=cpuSpeed name=cpu_mhz><option value=240>240 MHz (performance)<option value=160>160 MHz (power saving)</select></label></div>
+<div class=hint id=powerNow>Waiting for status</div>
+<small class=hint>CPU speed changes restart the device. Test DNS at 160 MHz.</small></fieldset>
 <fieldset><legend>Device name</legend>
 <div class=row><label class=fld>Hostname<input name=hostname placeholder=s3adblock maxlength=31 required pattern="[A-Za-z0-9](?:[A-Za-z0-9\-]{0,29}[A-Za-z0-9])?" autocapitalize=off spellcheck=false></label></div>
-<small class=hint>Local address: hostname.local. Use 1–31 letters, digits or hyphens, without .local. After saving, reconnect at the new name or the device IP.</small></fieldset>
+<small class=hint>Use 1–31 letters, digits or hyphens, without .local. Reconnect at hostname.local or the device IP after saving.</small></fieldset>
 <fieldset id=ipf><legend>IP address</legend>
 <div class=row><label class=fld>Mode<select name=ip_mode><option value=dhcp>DHCP (automatic)<option value=static>Static</select></label><label class=fld>Address<input name=ip_addr maxlength=15 inputmode=decimal></label><label class=fld>Subnet mask<input name=ip_mask maxlength=15 inputmode=decimal></label><label class=fld>Gateway<input name=ip_gw maxlength=15 inputmode=decimal></label></div>
-<small class=hint>Pick an address outside the router's DHCP range. Log in at it within 10 minutes, or the device returns to DHCP. Locked out? Hold BOOT for 10 s, then let go.</small></fieldset>
+<small class=hint>Use an address outside the DHCP range. Log in within 10 minutes or DHCP resumes. Locked out? Hold BOOT for 10 s.</small></fieldset>
 <fieldset><legend>Upstream</legend>
 <div class=row><label class=fld>Primary<select name=up_pri><option value=cloudflare>Cloudflare<option value=quad9>Quad9<option value=custom>Custom (below)</select></label><label class=fld>Secondary<select name=up_sec><option value=quad9>Quad9<option value=cloudflare>Cloudflare<option value=custom>Custom (below)<option value=none>None</select></label></div>
 <label class=chk><input type=checkbox name=up_doh><span>DoH fallback<small>Use DNS-over-HTTPS if port 853 is blocked</small></span></label>
@@ -192,10 +196,6 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <label class=chk><input type=checkbox name=priv_rev><span>Answer private reverse lookups locally</span></label>
 <div class=row><label class=fld style="flex:0 1 160px">Blocked answer TTL<select name=blk_ttl><option value=0>0 s (not cached)<option value=5>5 s<option value=10>10 s (default)<option value=30>30 s<option value=60>1 min<option value=300>5 min<option value=900>15 min<option value=3600>1 hour</select></label><label class=fld style="flex:0 1 110px">Log level<select name=log><option value=0>Errors<option value=1>Warnings<option value=2>Info<option value=3>Debug</select></label></div>
 <small class=hint>How long devices may cache a blocked answer. Short means an allowlist change works sooner.</small></fieldset>
-<fieldset><legend>Power saving</legend>
-<div class=row><label class=fld>CPU speed<select name=cpu_mhz><option value=240>240 MHz (performance)<option value=160>160 MHz (power saving)</select></label></div>
-<div class=hint id=powerNow>Waiting for status.</div>
-<small class=hint>Saving changes reboots the device. Test DNS reliability at 160 MHz.</small></fieldset>
 <fieldset><legend>Time &amp; scheduled reboot</legend>
 <div class=row><label class=fld style="flex-basis:100%">Time zone<select id=tzSel></select></label></div>
 <div class=row id=tzRow><label class=fld style="flex-basis:100%">POSIX TZ string<input name=tz placeholder=UTC0 autocapitalize=off spellcheck=false maxlength=47></label></div>
@@ -205,7 +205,7 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <label class=fld style="flex:0 1 130px" id=rbDayF>On<select name=rb_day><option value=1>Monday<option value=2>Tuesday<option value=3>Wednesday<option value=4>Thursday<option value=5>Friday<option value=6>Saturday<option value=0>Sunday</select></label>
 <div class=fld style="flex:0 1 auto" id=rbTimeF>At<span class=tp id=rbTime role=group aria-label="Reboot time"></span><input type=hidden name=rb_time></div></div>
 <div class=hint id=rbNext></div></fieldset>
-<div class="row" style="grid-column:1/-1"><button class=primary>Save settings</button><span class=hint>Upstream, hostname, IP or CPU speed changes restart the device.</span></div></form></section>
+<div class="row" style="grid-column:1/-1"><button class=primary>Save settings</button><span class=hint>Upstream, hostname, IP or CPU changes restart the device.</span></div></form></section>
 
 <section id=device><h2>Device</h2><div class=grid>
 <div class=card><h3>Firmware</h3><div class=status id=upd><span class=ic aria-hidden=true>&#8635;</span><div><b>Checking for updates…</b></div></div>
@@ -441,11 +441,11 @@ async function readStats(){
   blocklist:{...last.blocklist,...s.blocklist}}}
 async function loadStats(){let s;
  try{s=await readStats();if(!s)return}catch(e){requestFullStats();setAuth('in');$('offline').hidden=false;setPill('pUp','offline','bad');return}
- setAuth('in');$('offline').hidden=true;record(s);last=s;render(s);
- if(!updChecked){updChecked=true;checkUpdate()}
+ setAuth('in');$('offline').hidden=true;last=s;
  if(!cfgLoaded){try{const c=await fetchStats('/api/config');if(!c)return;for(const [k,v] of Object.entries(c)){const i=$('cfg').elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=v;else setVal(i,v)}
   tpSet('rbTime',c.rb_time||'04:00');syncTz();syncRb();syncIp();ipEdited=false;cfgLoaded=true}catch(e){}}
- if(cfgLoaded){syncHost(s.hostname);syncCpu(s.cpuConfigured)}}
+ if(cfgLoaded){syncHost(s.hostname);syncCpu(s.cpuConfigured)}
+ record(s);render(s);if(!updChecked){updChecked=true;checkUpdate()}}
 let renderedRules=null;
 function render(s){const d=s.dns,bl=s.blocklist;
  document.title=(s.blocking?'':'(paused) ')+'AdBlock · '+s.hostname;
@@ -492,7 +492,7 @@ function render(s){const d=s.dns,bl=s.blocklist;
  const dl=el('dl',undefined,'kv');for(const [k,v] of [['Domains',fmt(bl.entries)+(bl.inMemory?' (in PSRAM)':' (from flash)')],['Built',bl.built],['Next update','daily at '+bl.time]])dl.append(el('dt',k),el('dd',v));
  $('blInfo').replaceChildren(dl,el('div',undefined,'row'));$('blInfo').lastChild.append(st);
  if(renderedRules!==s.rules){if(!$('blUrl').dataset.dirty&&$('blUrl').value!==bl.url)$('blUrl').value=bl.url;if(!$('blTime').dataset.dirty)tpSet('blTime',bl.time);}
- const rb=s.reboot||{mode:'off'};$('rbNext').textContent=rb.mode==='off'?'The device restarts only when it needs to (updates, settings).':rb.next?'Next reboot: '+DAYS[rb.nextDay]+' '+rb.next.slice(0,10)+', '+rb.next.slice(11)+' (device time)':'Waiting for the clock to sync before scheduling.';
+ const rb=s.reboot||{mode:'off'};$('rbNext').textContent=rb.mode==='off'?'Restarts only for updates or settings changes.':rb.next?'Next reboot: '+DAYS[rb.nextDay]+' '+rb.next.slice(0,10)+', '+rb.next.slice(11)+' (device time)':'Waiting for the clock to sync before scheduling.';
  if(renderedRules!==s.rules){renderedRules=s.rules;for(const [list,id] of [['block','ruleBlock'],['allow','ruleAllow']]){const items=s.rules[list];
   $(id).replaceChildren(...(items.length?items.map(dm=>{const c=el('span',undefined,'chip'),b=el('button','×');b.title='Remove '+dm;b.setAttribute('aria-label','Remove '+dm);b.onclick=()=>api('/api/rules/remove',{list,d:dm});c.append(el('span',dm,'mono'),b);return c}):[el('span','No rules yet','hint')]))}}
  renderClients();renderRewrites(s);
