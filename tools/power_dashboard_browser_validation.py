@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app = (root / "app.js").read_text()
     # The USB integration has this extra update URL guard, but otherwise shares the same page.
     needle = "async function checkUpdate(){upd=null;$('upFlash').hidden=true;$('upCheck').hidden=true;updState('↻','Checking for updates…');"
-    replacement = needle + "\n if(!last.updateUrl){updNotice('');updState('✓','Manual firmware updates','Install a firmware file for your device below.');return}"
+    replacement = needle + "\n if(!last.updateUrl){updState('✓','Manual updates');return}"
     assert app.count(needle) == 1
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(http.server.SimpleHTTPRequestHandler, directory=tmp))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -35,17 +35,33 @@ with tempfile.TemporaryDirectory() as tmp:
                     page.locator('nav a[href="#settings"]').click()
                     expect(power).to_be_visible()
                     expect(speed).to_be_visible()
+                    speed.scroll_into_view_if_needed()
                     expect(speed).to_be_in_viewport()
-                    assert page.locator("#cfg").evaluate("(el) => el.firstElementChild.id") == "power"
-                    assert abs(power.bounding_box()["width"] - page.locator("#cfg").bounding_box()["width"]) <= 2
+                    assert power.evaluate("(el) => el.nextElementSibling.querySelector('legend').textContent") == "Time & scheduled reboot"
+                    peer = page.locator("#cfg fieldset").first
+                    assert abs(power.bounding_box()["width"] - peer.bounding_box()["width"]) <= 2
+                    if width > 700:
+                        assert power.bounding_box()["width"] < page.locator("#cfg").bounding_box()["width"]
+                    assert "Test DNS" not in power.inner_text()
+                    def check_health(expected):
+                        health = page.locator("#dev dl")
+                        expect(health.locator("dt").filter(has_text="Power profile")).to_be_visible()
+                        rows = health.evaluate("(dl) => [...dl.querySelectorAll('dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent, getComputedStyle(dt).paddingLeft])")
+                        i = next(i for i, row in enumerate(rows) if row[0] == "Power profile")
+                        assert rows[i+1][0:2] == ["CPU speed", expected + " MHz"]
+                        assert rows[i+2][0:2] == ["Wi-Fi modem sleep", "off"]
+                        assert rows[i+1][2] == rows[i+2][2] == "12px"
+                    check_health("240")
                     expect(speed).to_have_value("240")
                     speed.select_option("160")
                     page.locator("#cfg button.primary").click()
                     expect(page.locator("#powerNow")).to_contain_text("160 MHz")
                     expect(speed).to_have_value("160")
+                    check_health("160")
                     page.reload()
                     expect(page.locator("#powerNow")).to_contain_text("160 MHz")
                     expect(speed).to_have_value("160")
+                    check_health("160")
                     speed.select_option("240")
                     page.locator("#cfg button.primary").click()
                     expect(page.locator("#powerNow")).to_contain_text("240 MHz")
