@@ -5,16 +5,28 @@ configuration unchanged until hardware measurements show an improvement without
 DNS regressions. Do not enable deep sleep or automatic light sleep, automatically
 throttle based on temperature, or switch the clock on the DNS query path.
 
+## Change CPU speed from the dashboard
+
+In Settings → Power saving, select 240 MHz (performance) or 160 MHz (power
+saving), then save. The board restarts to apply the new clock before starting
+Wi-Fi or DNS. The choice persists across restarts and firmware updates and is
+kept out of portable configuration backups. Fresh standard builds default to
+240 MHz. Device → Health and Settings → Power saving show the measured clock,
+actual Wi-Fi modem sleep mode and active power profile. If the measured clock
+differs from the saved choice, the dashboard shows both. Do not combine CPU and
+Wi-Fi experiments when comparing against baseline.
+
 ## Build one variable at a time
 
 | Build | CPU | Wi-Fi station modem sleep |
 | --- | --- | --- |
 | `esp32s3` | Existing Arduino default | Off |
-| `esp32s3_power_cpu` | Fixed 160 MHz | Off |
+| `esp32s3_power_cpu` | Defaults to 160 MHz on unconfigured devices | Off |
 | `esp32s3_power_wifi` | Existing Arduino default | Minimum (AP DTIM interval) |
 
-Use `pio run -e <environment>` and the corresponding firmware. These are local
-measurement builds, not release or automatic OTA targets. Do not flash a DevKit
+Use `pio run -e <environment>` and the corresponding firmware. The two
+experimental targets are local measurement builds, not release or automatic OTA
+targets. A saved CPU setting overrides their default. Do not flash a DevKit
 image onto a USB-A dongle. Once the USB-A target has been merged, copy the two
 experiment environments with unique names, extending `env:esp32s3_usb_a` and
 inheriting its `build_flags` instead (one experiment flag per build). Keep its

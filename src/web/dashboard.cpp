@@ -12,6 +12,7 @@
 
 #include "diag/health.h"
 #include "platform/arp_probe.h"
+#include "platform/device_power.h"
 #include "platform/restart_info.h"
 #include "platform/watchdog.h"
 #include "util/civil_time.h"
@@ -358,6 +359,9 @@ void Dashboard::handleStats() {
   j << ",\"uptime\":" << q(uptime) << ",\"uptimeSec\":" << up << ",\"heap\":" << ESP.getFreeHeap()
     << ",\"heapMin\":" << ESP.getMinFreeHeap() << ",\"heapBlock\":" << ESP.getMaxAllocHeap()
     << ",\"psram\":" << ESP.getFreePsram() << ",\"temp\":" << static_cast<double>(temperatureRead());
+  const auto power = platform::powerStatus();
+  j << ",\"cpuMhz\":" << power.cpuMhz << ",\"cpuConfigured\":" << ctx_.config->cpuMhz
+    << ",\"wifiSleep\":" << q(power.wifiSleep) << ",\"powerProfile\":" << q(power.profile);
   j << ",\"setupRequired\":" << b(ctx_.passwords->mustChange());
   if (!live) writeRestart(j, ctx_.restart);
   j << ",\"timeSynced\":" << b(bl.timeSynced) << ",\"now\":" << q(formatTime(time(nullptr)));
@@ -558,7 +562,7 @@ void Dashboard::handleGetConfig() {
     << ",\"ip_addr\":" << q(fixed ? String(c.ip.address) : WiFi.localIP().toString())
     << ",\"ip_mask\":" << q(fixed ? String(c.ip.mask) : WiFi.subnetMask().toString())
     << ",\"ip_gw\":" << q(fixed ? String(c.ip.gateway) : WiFi.gatewayIP().toString());
-  j << ",\"tz\":" << q(c.timezone) << ",\"log\":" << c.logLevel;
+  j << ",\"tz\":" << q(c.timezone) << ",\"log\":" << c.logLevel << ",\"cpu_mhz\":" << c.cpuMhz;
   j << ",\"rb_mode\":" << q(sched::rebootModeName(c.reboot.mode)) << ",\"rb_day\":" << c.reboot.weekday
     << ",\"rb_time\":" << q(rbTime) << "}";
   if (!j.ok()) {
@@ -588,6 +592,11 @@ void Dashboard::handleSetConfig() {
   }
   const bool newIp = !config::sameAddressing(ctx_.config->ip, next.ip);
   const bool tryIp = newIp && next.ip.enabled;
+  const bool powerChanged = ctx_.config->cpuMhz != next.cpuMhz;
+  if (powerChanged && ctx_.health && ctx_.health->otaPending.load()) {
+    sendText(409, "new firmware is still being checked; try again in a minute");
+    return;
+  }
   if (tryIp) {
     // The restart would roll a new image back while it is still being checked.
     if (ctx_.health && ctx_.health->otaPending.load()) {
@@ -629,12 +638,15 @@ void Dashboard::handleSetConfig() {
       sendText(200, String("saved; restarting with DHCP. Open http://") + next.hostname + ".local");
     else if (renamed)
       sendText(200, String("saved; restarting. Open http://") + next.hostname + ".local or the device IP");
+    else if (powerChanged)
+      sendText(200, "saved; restarting to apply power settings");
     else
       sendText(200, "saved; restarting to apply DNS settings");
     delay(500);
-    platform::restart(newIp     ? "IP address changed (dashboard)"
-                      : renamed ? "hostname changed (dashboard)"
-                                : "DNS settings changed");
+    platform::restart(newIp          ? "IP address changed (dashboard)"
+                      : renamed      ? "hostname changed (dashboard)"
+                      : powerChanged ? "CPU speed changed (dashboard)"
+                                     : "DNS settings changed");
   }
   if (ctx_.applyLive) ctx_.applyLive(next);
   sendText(200, "saved");

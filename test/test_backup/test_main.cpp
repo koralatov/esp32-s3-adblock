@@ -108,6 +108,16 @@ static void test_static_ip_is_neither_exported_nor_restored() {
   TEST_ASSERT_FALSE(imported.settings.ip.enabled);
 }
 
+static void test_cpu_speed_is_device_specific() {
+  AppConfig target;
+  target.cpuMhz = 160;
+  for (size_t i = 0; i < config::kKeyCount; i++)
+    TEST_ASSERT_NOT_EQUAL(0, strcmp(config::kKeys[i], "cpu_mhz"));
+  Backup imported;
+  TEST_ASSERT_TRUE(parse(wrap("\"settings\":{\"cpu_mhz\":240}"), imported, nullptr, 0, target));
+  TEST_ASSERT_EQUAL_UINT16(160, imported.settings.cpuMhz);
+}
+
 static void test_hostname_is_not_restored_from_backup() {
   AppConfig source, target;
   TEST_ASSERT_EQUAL(SetResult::kOk, config::setField(source, "hostname", "blocker-one"));
@@ -523,6 +533,7 @@ int main(int, char**) {
   RUN_TEST(test_every_key_is_settable);
   RUN_TEST(test_static_ip_is_neither_exported_nor_restored);
   RUN_TEST(test_hostname_is_not_restored_from_backup);
+  RUN_TEST(test_cpu_speed_is_device_specific);
   RUN_TEST(test_rule_domain_normalisation);
   RUN_TEST(test_export_import_round_trip);
   RUN_TEST(test_export_of_defaults_and_empty_lists_round_trips);

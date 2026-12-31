@@ -8,8 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Opt-in CPU clock and Wi-Fi modem sleep measurement builds; release builds keep
-  the existing latency-first defaults. See `docs/POWER_TESTING.md`.
+- Selectable 240/160 MHz CPU clock, applied on reboot, and live CPU frequency,
+  Wi-Fi modem sleep and power profile on the dashboard. Opt-in Wi-Fi modem sleep
+  measurement builds retain the existing latency-first default. See `docs/POWER_TESTING.md`.
 
 ### Fixed
 

@@ -78,6 +78,7 @@
   function fresh(now) {
     const cfg = {
       hostname: "s3adblock",
+      cpu_mhz: 240,
       ip_mode: "dhcp",
       ip_addr: "192.168.1.50",
       ip_mask: "255.255.255.0",
@@ -195,6 +196,7 @@
   try {
     st = JSON.parse(sessionStorage.getItem(KEY) || "null");
   } catch (e) {}
+  if (st && st.cfg && !st.cfg.cpu_mhz) st.cfg.cpu_mhz = 240;
   if (st && st.cfg && !st.cfg.hostname) st.cfg.hostname = "s3adblock";
   if (st && st.cfg && !st.cfg.ip_mode)
     Object.assign(st.cfg, {
@@ -277,6 +279,10 @@
       heapBlock: 69620,
       psram: 4392960 - f(st.cacheEntries) * 96,
       temp: Math.round(10 * (40.8 + 1.4 * hash(f(now / 60000)))) / 10,
+      cpuMhz: st.cfg.cpu_mhz,
+      cpuConfigured: st.cfg.cpu_mhz,
+      wifiSleep: "off",
+      powerProfile: st.cfg.cpu_mhz === 160 ? "Reduced CPU" : "Performance",
       setupRequired: false,
       restart: {
         cause: st.restart === "power on" ? "power on" : "software",
@@ -392,7 +398,7 @@
       }
       if (path === "/api/config") return json(st.cfg);
       if (path === "/api/settings/export") {
-        const { hostname, ...config } = st.cfg;
+        const { hostname, cpu_mhz, ...config } = st.cfg;
         const out = {
           hostname,
           format: "adblock-settings",
@@ -543,12 +549,21 @@
           msg = "demo: a real board would now restart and try the new address for 10 minutes";
           break;
         }
+        if (![160, 240].includes(next.cpu_mhz)) {
+          code = 400;
+          msg = "invalid value for cpu_mhz";
+          break;
+        }
+        const powerChanged = next.cpu_mhz !== st.cfg.cpu_mhz;
         const renamed = next.hostname !== st.cfg.hostname;
         const upChanged = ["up_pri", "up_sec", "up_doh", "up_plain"].some((k) => next[k] !== st.cfg[k]);
         st.cfg = next;
         if (renamed) {
           restart("hostname changed (dashboard)", now);
           msg = "saved; restarting to apply hostname";
+        } else if (powerChanged) {
+          restart("CPU speed changed (dashboard)", now);
+          msg = "saved; restarting to apply power settings";
         } else if (upChanged) {
           restart("DNS settings changed", now);
           msg = "saved; restarting to apply DNS settings";
@@ -563,7 +578,7 @@
           if (j && typeof j === "object") {
             if (j.config)
               for (const k in j.config)
-                if (k in st.cfg && k !== "hostname" && !k.startsWith("ip_")) st.cfg[k] = j.config[k];
+                if (k in st.cfg && k !== "hostname" && k !== "cpu_mhz" && !k.startsWith("ip_")) st.cfg[k] = j.config[k];
             if (j.rules && Array.isArray(j.rules.block) && Array.isArray(j.rules.allow)) st.rules = j.rules;
             ok = true;
           }
