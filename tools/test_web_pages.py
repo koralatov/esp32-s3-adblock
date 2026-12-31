@@ -55,6 +55,25 @@ class DashboardPageTest(unittest.TestCase):
     def test_fits_budget(self):
         self.assertLess(len(self.html.encode()), PAGE_BUDGET)
 
+    def test_power_saving_is_first_full_width_settings_fieldset(self):
+        form = self.html.split('<form id=cfg class=grid>', 1)[1].split("</form>", 1)[0]
+        self.assertTrue(form.lstrip().startswith('<fieldset id=power '))
+        power = form.split("</fieldset>", 1)[0]
+        self.assertIn('style="grid-column:1/-1"', power)
+        self.assertIn("<legend>Power saving</legend>", power)
+        self.assertNotIn(" hidden", power)
+        self.assertIn('<select id=cpuSpeed name=cpu_mhz>', power)
+        self.assertIn("<option value=240>", power)
+        self.assertIn("<option value=160>", power)
+        self.assertIn("id=powerNow", power)
+
+    def test_settings_initialise_before_live_render(self):
+        load = self.html.split("async function loadStats(){", 1)[1].split(
+            "let renderedRules=", 1
+        )[0]
+        self.assertLess(load.index("cfgLoaded=true"), load.index("render(s)"))
+        self.assertLess(load.index("syncCpu(s.cpuConfigured)"), load.index("render(s)"))
+
     def test_no_innerhtml_or_external_resources(self):
         self.assertNotIn("innerHTML", self.html)
         self.assertNotIn("outerHTML", self.html)
