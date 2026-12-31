@@ -1,0 +1,20 @@
+name: temporary power dashboard render test
+on:
+  push:
+    branches: [power-dashboard-browser-validation]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Playwright
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium webkit
+      - name: Render the actual dashboard and exercise CPU settings
+        run: python3 tools/power_dashboard_browser_validation.py
