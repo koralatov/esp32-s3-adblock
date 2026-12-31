@@ -41,7 +41,8 @@ namespace web {
 // health check and rollback apply.
 // After an update: poll until the device is back and report what it runs. A fresh
 // boot shows as an unreachable device or an uptime under a minute.
-const char kPage[] PROGMEM = R"HTML(<!doctype html><html lang=en-GB><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content="light dark">
+const char kPage[] PROGMEM =
+    R"HTML(<!doctype html><html lang=en-GB><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content="light dark">
 <title>AdBlock</title><style>
 
 :root{color-scheme:light;--page:#f6f6f4;--surface:#fcfcfb;--raised:#f0efec;--line:#e1e0d9;--axis:#c3c2b7;
