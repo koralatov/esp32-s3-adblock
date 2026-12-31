@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "platform/boot_button.h"
+#include "platform/device_power.h"
 #include "platform/restart_info.h"
 #include "secrets.h"
 #include "util/wifi_join.h"
@@ -145,7 +146,7 @@ bool connectWifi(const config::StaticIp& ip, hal::IKeyValueStore& kv) {
   if (!ssid || !*ssid || (!ss.length() && !secretsConfigured())) return false;  // unconfigured
   Serial.printf("WiFi: connecting to \"%s\"%s\n", ssid, ss.length() ? " (provisioned)" : " (secrets.h)");
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);  // power save adds DNS latency
+  platform::configureStationPower();
   if (ip.enabled) {
     IPAddress addr, mask, gateway;
     // The resolver is our own DNS service, as with DHCP (pointResolverToSelf()).
@@ -169,6 +170,7 @@ bool connectWifi(const config::StaticIp& ip, hal::IKeyValueStore& kv) {
     }
     Serial.println();
     if (WiFi.status() == WL_CONNECTED) {
+      platform::reportStationPower();
       if (!joinedBefore) {  // from now on a missing network is waited for, not set up again
         prefs.begin("wifi", false);
         prefs.putBool("joined", true);

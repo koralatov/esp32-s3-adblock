@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in CPU clock and Wi-Fi modem sleep measurement builds; release builds keep
+  the existing latency-first defaults. See `docs/POWER_TESTING.md`.
+
 ### Fixed
 
 - Synchronise blocklist publication and scheduling across tasks, preserve update requests
