@@ -16,6 +16,21 @@ actual Wi-Fi modem sleep mode and active power profile. If the measured clock
 differs from the saved choice, the dashboard shows both. Do not combine CPU and
 Wi-Fi experiments when comparing against baseline.
 
+## Initial hardware observations
+
+The selectable 160 MHz setting was tested for over 30 minutes on each of two
+physical boards with Wi-Fi modem sleep off. No noticeable performance loss
+was reported during normal DNS use.
+
+| Board | Reported temperature | Peak reported temperature |
+| --- | --- | --- |
+| ESP32-S3 N16R8 development board | 34.9°C | Not recorded |
+| USB-A Pocket Dongle S3 (integration build, without LCD support) | 52.2°C | 54.1°C |
+
+These are initial on-chip temperature observations, not controlled power or
+latency benchmarks. Ambient temperature, USB wattage, and comparative latency
+percentiles were not measured. The standard default remains 240 MHz.
+
 ## Build one variable at a time
 
 | Build | CPU | Wi-Fi station modem sleep |
