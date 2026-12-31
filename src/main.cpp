@@ -628,7 +628,6 @@ void setup() {
   delay(300);
   Serial.printf("\n[adblock] v%s booting (PSRAM %u KB)\n", FW_VERSION,
                 static_cast<unsigned>(ESP.getPsramSize() / 1024));
-  platform::configureCpuPower();
   gRestart = platform::readRestartInfo();
   platform::TlsStream::setWallClock(&gClock);  // certificate dates, once NTP has synced
   armBootRollbackGuard();
@@ -656,7 +655,9 @@ void setup() {
   if (!LittleFS.begin(true)) Serial.println("[ERROR] LittleFS failed");
   if (!gKv.begin()) Serial.println("[ERROR] NVS failed");
   recordBootForHealth();
+  gConfig.cpuMhz = platform::defaultCpuMhz();
   config::load(gKv, gConfig);
+  platform::configureCpuPower(gConfig.cpuMhz);
   if (gIpTrial.onBoot(gConfig)) Serial.println("[boot] static IP not confirmed by a login: using DHCP");
   snprintf(gHostname, sizeof(gHostname), "%s", gConfig.hostname);
   Serial.printf("[boot] hostname: %s\n", gHostname);

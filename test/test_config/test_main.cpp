@@ -156,6 +156,39 @@ static void test_restart_needed_only_for_dns_settings() {
   TEST_ASSERT_TRUE(config::requiresRestart(a, b));
 }
 
+static void test_cpu_speed_setting() {
+  AppConfig c, original;
+  TEST_ASSERT_EQUAL_UINT16(240, c.cpuMhz);
+  assertSet(SetResult::kOk, c, "cpu_mhz", "160");
+  TEST_ASSERT_EQUAL_UINT16(160, c.cpuMhz);
+  TEST_ASSERT_TRUE(config::requiresRestart(original, c));
+  for (const char* bad : {"80", "200", "0", "160MHz", "-160", "+160", "0160", "4294967456"}) {
+    assertSet(SetResult::kInvalid, c, "cpu_mhz", bad);
+    TEST_ASSERT_EQUAL_UINT16(160, c.cpuMhz);
+  }
+  MemKvStore kv;
+  TEST_ASSERT_TRUE(config::save(kv, c));
+  AppConfig loaded;
+  TEST_ASSERT_TRUE(config::load(kv, loaded));
+  TEST_ASSERT_EQUAL_UINT16(160, loaded.cpuMhz);
+  TEST_ASSERT_FALSE(config::requiresRestart(c, loaded));
+  assertSet(SetResult::kOk, loaded, "cpu_mhz", "240");
+  TEST_ASSERT_TRUE(config::requiresRestart(c, loaded));
+  TEST_ASSERT_TRUE(config::save(kv, loaded));
+  AppConfig again;
+  TEST_ASSERT_TRUE(config::load(kv, again));
+  TEST_ASSERT_EQUAL_UINT16(240, again.cpuMhz);
+  kv.setU32("cpu_mhz", 80);
+  AppConfig corrupt;
+  TEST_ASSERT_TRUE(config::load(kv, corrupt));
+  TEST_ASSERT_EQUAL_UINT16(240, corrupt.cpuMhz);
+  MemKvStore legacy;
+  legacy.setU32("cfg_ver", 1);
+  AppConfig old;
+  TEST_ASSERT_TRUE(config::load(legacy, old));
+  TEST_ASSERT_EQUAL_UINT16(240, old.cpuMhz);
+}
+
 static void test_device_hostname() {
   AppConfig original, c;
   TEST_ASSERT_EQUAL_STRING("s3adblock", c.hostname);
@@ -456,6 +489,7 @@ int main(int, char**) {
   RUN_TEST(test_bad_upstreams_do_not_reset_the_hostname);
   RUN_TEST(test_restart_needed_only_for_dns_settings);
   RUN_TEST(test_device_hostname);
+  RUN_TEST(test_cpu_speed_setting);
   RUN_TEST(test_default_chain_order);
   RUN_TEST(test_chain_respects_fallback_switches_and_custom_provider);
   RUN_TEST(test_static_ip_validation);

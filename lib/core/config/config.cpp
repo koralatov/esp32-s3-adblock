@@ -167,6 +167,9 @@ SetResult setField(AppConfig& c, const char* key, const char* raw) {
   else if (!strcmp(key, "log")) {
     ok = parseU32(v, 0, 3, n);
     if (ok) c.logLevel = static_cast<uint8_t>(n);
+  } else if (!strcmp(key, "cpu_mhz")) {
+    ok = !strcmp(v, "160") || !strcmp(v, "240");
+    if (ok) c.cpuMhz = !strcmp(v, "160") ? 160 : 240;
   } else if (!strcmp(key, "rb_mode")) {
     ok = sched::parseRebootMode(v, c.reboot.mode);
   } else if (!strcmp(key, "rb_day")) {
@@ -184,6 +187,8 @@ bool validate(const AppConfig& c, const char** why) {
   const char* reason = nullptr;
   if (!validDeviceHostname(c.hostname))
     reason = "invalid device hostname";
+  else if (c.cpuMhz != 160 && c.cpuMhz != 240)
+    reason = "CPU speed must be 160 or 240 MHz";
   else if (c.primary == Provider::kNone)
     reason = "a primary upstream is required";
   else if (c.primary == c.secondary)
@@ -206,8 +211,8 @@ bool load(const hal::IKeyValueStore& kv, AppConfig& c) {
                             "rb_time", "hostname", "ip_mode", "ip_addr", "ip_mask",  "ip_gw"};
   for (const char* k : textKeys)
     if (kv.getString(k, buf, sizeof(buf))) setField(c, k, buf);
-  const char* u32Keys[] = {"up_doh",    "up_plain", "up_cdoh",  "pad", "ad",    "blk_ttl",
-                           "ff_canary", "icloud",   "priv_rev", "log", "rb_day"};
+  const char* u32Keys[] = {"up_doh",    "up_plain", "up_cdoh",  "pad", "ad",     "blk_ttl",
+                           "ff_canary", "icloud",   "priv_rev", "log", "rb_day", "cpu_mhz"};
   for (const char* k : u32Keys) {
     uint32_t v;
     if (kv.getU32(k, v)) {
@@ -235,7 +240,8 @@ bool save(hal::IKeyValueStore& kv, const AppConfig& c) {
             kv.setU32("up_plain", c.plainFallback) && kv.setU32("up_cdoh", c.customDoh) &&
             kv.setU32("pad", c.padding) && kv.setU32("ad", c.passAd) && kv.setU32("blk_ttl", c.blockedTtl) &&
             kv.setU32("ff_canary", c.firefoxCanary) && kv.setU32("icloud", c.icloudRelay) &&
-            kv.setU32("priv_rev", c.privateReverse) && kv.setU32("log", c.logLevel);
+            kv.setU32("priv_rev", c.privateReverse) && kv.setU32("log", c.logLevel) &&
+            kv.setU32("cpu_mhz", c.cpuMhz);
   char hhmm[6];
   snprintf(hhmm, sizeof(hhmm), "%02u:%02u", c.reboot.hour % 24u, c.reboot.minute % 60u);
   ok = ok && kv.setString("rb_mode", sched::rebootModeName(c.reboot.mode)) &&
@@ -256,7 +262,7 @@ bool requiresRestart(const AppConfig& a, const AppConfig& b) {
          strcmp(a.customIp, b.customIp) != 0 || strcmp(a.customIp2, b.customIp2) != 0 ||
          strcmp(a.customName, b.customName) != 0 || a.customDoh != b.customDoh || a.padding != b.padding ||
          a.passAd != b.passAd || a.blockedTtl != b.blockedTtl || a.firefoxCanary != b.firefoxCanary ||
-         a.icloudRelay != b.icloudRelay || a.privateReverse != b.privateReverse;
+         a.icloudRelay != b.icloudRelay || a.privateReverse != b.privateReverse || a.cpuMhz != b.cpuMhz;
 }
 
 size_t buildChain(const AppConfig& c, Endpoint* out, size_t max) {

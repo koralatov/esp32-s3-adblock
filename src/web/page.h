@@ -192,6 +192,10 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <label class=chk><input type=checkbox name=priv_rev><span>Answer private reverse lookups locally</span></label>
 <div class=row><label class=fld style="flex:0 1 160px">Blocked answer TTL<select name=blk_ttl><option value=0>0 s (not cached)<option value=5>5 s<option value=10>10 s (default)<option value=30>30 s<option value=60>1 min<option value=300>5 min<option value=900>15 min<option value=3600>1 hour</select></label><label class=fld style="flex:0 1 110px">Log level<select name=log><option value=0>Errors<option value=1>Warnings<option value=2>Info<option value=3>Debug</select></label></div>
 <small class=hint>How long devices may cache a blocked answer. Short means an allowlist change works sooner.</small></fieldset>
+<fieldset><legend>Power saving</legend>
+<div class=row><label class=fld>CPU speed<select name=cpu_mhz><option value=240>240 MHz (performance)<option value=160>160 MHz (power saving)</select></label></div>
+<div class=hint id=powerNow>Waiting for status.</div>
+<small class=hint>Saving changes reboots the device. Test DNS reliability at 160 MHz.</small></fieldset>
 <fieldset><legend>Time &amp; scheduled reboot</legend>
 <div class=row><label class=fld style="flex-basis:100%">Time zone<select id=tzSel></select></label></div>
 <div class=row id=tzRow><label class=fld style="flex-basis:100%">POSIX TZ string<input name=tz placeholder=UTC0 autocapitalize=off spellcheck=false maxlength=47></label></div>
@@ -201,7 +205,7 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <label class=fld style="flex:0 1 130px" id=rbDayF>On<select name=rb_day><option value=1>Monday<option value=2>Tuesday<option value=3>Wednesday<option value=4>Thursday<option value=5>Friday<option value=6>Saturday<option value=0>Sunday</select></label>
 <div class=fld style="flex:0 1 auto" id=rbTimeF>At<span class=tp id=rbTime role=group aria-label="Reboot time"></span><input type=hidden name=rb_time></div></div>
 <div class=hint id=rbNext></div></fieldset>
-<div class="row" style="grid-column:1/-1"><button class=primary>Save settings</button><span class=hint>Upstream, hostname or IP changes restart the device.</span></div></form></section>
+<div class="row" style="grid-column:1/-1"><button class=primary>Save settings</button><span class=hint>Upstream, hostname, IP or CPU speed changes restart the device.</span></div></form></section>
 
 <section id=device><h2>Device</h2><div class=grid>
 <div class=card><h3>Firmware</h3><div class=status id=upd><span class=ic aria-hidden=true>&#8635;</span><div><b>Checking for updates…</b></div></div>
@@ -211,7 +215,7 @@ input:disabled{opacity:.5}#loginForm .fld{flex:none}#loginForm input{min-height:
 <div class=card><h3>Health</h3><div id=dev></div></div>
 <div class=card><h3>Maintenance</h3><div class=row><button id=flush>Flush DNS cache</button><button id=reboot>Reboot</button><button id=forget class=danger>Forget Wi-Fi</button></div>
 <h3 style=margin-top:14px>Change password</h3><div class=row><input id=pCur type=password placeholder=current autocomplete=current-password aria-label="Current password"><input id=pNew type=password placeholder="new (10+ characters)" autocomplete=new-password aria-label="New password"><button id=pSave>Change</button></div></div>
-<div class=card><h3>Backup &amp; restore</h3><p class=hint style=margin-top:0>One JSON file with the settings, reboot schedule, blocklist URL and time, custom rules and banned clients. Use it to restore after an erase or to set up a second board. Passwords, Wi-Fi, the device hostname and rewrites are not included.</p>
+<div class=card><h3>Backup &amp; restore</h3><p class=hint style=margin-top:0>One JSON file with the settings, reboot schedule, blocklist URL and time, custom rules and banned clients. Use it to restore after an erase or to set up a second board. Passwords, Wi-Fi, the device hostname, CPU speed and rewrites are not included.</p>
 <div class=row><button id=exp class=primary>Export settings</button></div>
 <div class=row><input type=file id=imFile accept=".json,application/json" aria-label="Settings file"><button id=imp>Import settings</button></div>
 <div class=hint>Importing replaces what the file contains and keeps the rest. A file with an error changes nothing.</div></div>
@@ -400,14 +404,15 @@ $('imp').onclick=async()=>{const f=$('imFile').files[0];if(!f)return toast('choo
  if(!confirm('Import settings from '+f.name+'?\n\nEverything in the file replaces what is on the device now: settings, reboot schedule, blocklist URL and time, custom rules and banned clients. Upstream DNS changes restart the device.'))return;
  const fd=new FormData();fd.append('f',f);await api('/api/settings/import',null,fd,()=>{$('imFile').value='';cfgLoaded=false;clearBlocklistEdits()})};
 let cfgLoaded=false,last=null,updChecked=false;
-// The IP fields are posted only if edited here: an old tab must not undo a return to DHCP.
+// Leave unedited IP fields out of posts.
 let ipEdited=false;$('ipf').oninput=()=>{ipEdited=true;syncIp()};
 function syncIp(){const f=$('cfg').elements;for(const k of ['ip_addr','ip_mask','ip_gw'])f[k].disabled=f.ip_mode.value==='dhcp'}
-// A tab left open across a rename must not post the old name back: an unedited hostname
-// follows the device and is left out of the form post.
+// Unedited hostnames follow the device.
 let hostSeen='';const hostTyped=()=>$('cfg').elements.hostname.value.trim().toLowerCase();
 function syncHost(h){const v=hostTyped();if(v===hostSeen||v===h)$('cfg').elements.hostname.value=h;hostSeen=h}
-function cfgData(){const data={};for(const i of $('cfg').elements){if(!i.name||(i.name==='hostname'&&hostTyped()===hostSeen)||(!ipEdited&&/^ip_/.test(i.name)))continue;data[i.name]=i.type==='checkbox'?(i.checked?'1':'0'):i.value}return data}
+let cpuSeen="";
+function syncCpu(m){if(![160,240].includes(m))return;const i=$('cfg').elements.cpu_mhz,v=String(m);if(!cpuSeen||i.value===cpuSeen)i.value=v;cpuSeen=v}
+function cfgData(){const data={};for(const i of $('cfg').elements){if(!i.name||(i.name==='hostname'&&hostTyped()===hostSeen)||(!ipEdited&&/^ip_/.test(i.name))||(i.name==='cpu_mhz'&&(!cpuSeen||i.value===cpuSeen)))continue;data[i.name]=i.type==='checkbox'?(i.checked?'1':'0'):i.value}return data}
 // One outstanding refresh per tab. Explicit actions queue a fresh read (rather than
 // using a possibly stale response); hidden tabs collect history at a slower rate.
 let pollTimer=0,refresh=null,refreshAgain=false;
@@ -440,7 +445,7 @@ async function loadStats(){let s;
  if(!updChecked){updChecked=true;checkUpdate()}
  if(!cfgLoaded){try{const c=await fetchStats('/api/config');if(!c)return;for(const [k,v] of Object.entries(c)){const i=$('cfg').elements[k];if(!i)continue;if(i.type==='checkbox')i.checked=v;else setVal(i,v)}
   tpSet('rbTime',c.rb_time||'04:00');syncTz();syncRb();syncIp();ipEdited=false;cfgLoaded=true}catch(e){}}
- if(cfgLoaded)syncHost(s.hostname)}
+ if(cfgLoaded){syncHost(s.hostname);syncCpu(s.cpuConfigured)}}
 let renderedRules=null;
 function render(s){const d=s.dns,bl=s.blocklist;
  document.title=(s.blocking?'':'(paused) ')+'AdBlock · '+s.hostname;
@@ -494,7 +499,9 @@ function render(s){const d=s.dns,bl=s.blocklist;
  // Device health
  const q=s.rssi>=-55?'excellent':s.rssi>=-67?'good':s.rssi>=-75?'fair':'weak',qp=Math.max(5,Math.min(100,(s.rssi+95)*100/60));
  const PSRAM=8388608,used=Math.max(0,PSRAM-s.psram);
- const dv=el('dl',undefined,'kv');for(const [k,v] of [['Address',s.hostname+'.local · '+s.ip],['Firmware','v'+s.version],['Uptime',s.uptime],['Temperature',s.temp+' °C'],['Free heap',fmt(s.heap)+' B (lowest '+fmt(s.heapMin)+' B, largest block '+fmt(s.heapBlock)+' B)']])dv.append(el('dt',k),el('dd',v));
+ const speed=s.cpuMhz?s.cpuMhz+' MHz':'Unknown',sleep=s.wifiSleep||'unknown',profile=s.powerProfile||'Unknown';
+ $('powerNow').textContent=speed+' · Wi-Fi sleep '+sleep+' · '+profile+(s.cpuConfigured&&s.cpuMhz!==s.cpuConfigured?' (configured: '+s.cpuConfigured+' MHz)':'');
+ const dv=el('dl',undefined,'kv');for(const [k,v] of [['Address',s.hostname+'.local · '+s.ip],['Firmware','v'+s.version],['Uptime',s.uptime],['Temperature',s.temp+' °C'],['CPU speed',speed],['Wi-Fi modem sleep',sleep],['Power profile',profile],['Free heap',fmt(s.heap)+' B (lowest '+fmt(s.heapMin)+' B, largest block '+fmt(s.heapBlock)+' B)']])dv.append(el('dt',k),el('dd',v));
  // Why it last restarted; a crash record can be older than the last restart (it stays in flash).
  // For a watchdog the recorded task is just whoever ran when it fired: show the culprits instead.
  const rs=s.restart;if(rs){dv.append(el('dt','Last restart'),el('dd',rs.summary));const c=rs.crash;
@@ -585,7 +592,7 @@ $('flush').onclick=()=>api('/api/cache/flush');
 $('upTest').onclick=async()=>{$('upsMore').open=true;$('upTest').disabled=true;await api('/api/upstreams/test')};
 $('reboot').onclick=()=>{if(confirm('Reboot the device?'))api('/api/reboot')};
 $('forget').onclick=()=>{if(confirm('Forget Wi-Fi and reboot into the setup access point?'))api('/api/wifi/forget')};
-$('cfg').onsubmit=async e=>{e.preventDefault();$('cfg').elements.rb_time.value=tpGet('rbTime');const h=hostTyped();if(await api('/api/config',cfgData(),null,t=>{const u=/ at (http\S+) within/.exec(t);if(u)setTimeout(()=>location.href=u[1],20000)})){hostSeen=h;ipEdited=false}};
+$('cfg').onsubmit=async e=>{e.preventDefault();$('cfg').elements.rb_time.value=tpGet('rbTime');const h=hostTyped(),cpu=$('cfg').elements.cpu_mhz.value;if(await api('/api/config',cfgData(),null,t=>{const u=/ at (http\S+) within/.exec(t);if(u)setTimeout(()=>location.href=u[1],20000)})){hostSeen=h;cpuSeen=cpu;ipEdited=false}};
 $('sSave').onclick=()=>api('/api/password',{current:$('sCode').value.trim(),next:$('sNew').value});
 $('pSave').onclick=()=>api('/api/password',{current:$('pCur').value,next:$('pNew').value});
 if(document.hidden)schedulePoll();else load();

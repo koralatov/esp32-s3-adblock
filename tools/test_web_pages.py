@@ -175,10 +175,11 @@ class DashboardPageTest(unittest.TestCase):
         const tz = {name:'tz',type:'text',value:''};
         const rb = {name:'rb_time',type:'hidden',value:''};
         const enabled = {name:'pad',type:'checkbox',checked:false};
+        const cpu = {name:'cpu_mhz',type:'select-one',value:'240'};
         const ip = Object.fromEntries(['ip_mode','ip_addr','ip_mask','ip_gw'].map(
             name=>[name,{name,type:'text',value:''}]));
-        const elements = [host,tz,rb,enabled,...Object.values(ip)];
-        Object.assign(elements,{hostname:host,tz,rb_time:rb,pad:enabled},ip);
+        const elements = [host,tz,rb,enabled,cpu,...Object.values(ip)];
+        Object.assign(elements,{hostname:host,tz,rb_time:rb,pad:enabled,cpu_mhz:cpu},ip);
         const location = {}, setTimeout = fn => fn();
         const fields = {cfg:{elements}, loginErr:{}, ipf:{}, offline:{},
                         loginForm:{user:{value:'admin',focus(){}},
@@ -205,7 +206,7 @@ class DashboardPageTest(unittest.TestCase):
                         ip_mode:'dhcp',ip_addr:'192.168.1.23',ip_mask:'255.255.255.0',
                         ip_gw:'192.168.1.1'};
             }
-            return {hostname:'s3adblock',rules:{},blocklist:{},uptimeSec:120};
+            return {hostname:'s3adblock',rules:{},blocklist:{},uptimeSec:120,cpuConfigured:240};
         }
         function load(){return loadStats()}
         """
@@ -445,7 +446,9 @@ class DashboardPageTest(unittest.TestCase):
         js = (
             r"""
         const host = {name: "hostname", type: "text", value: ""};
-        const elements = [host, {name: "log", type: "select-one", value: "3"}];
+        const cpu = {name:"cpu_mhz",type:"select-one",value:"240"};
+        const elements = [host, cpu, {name: "log", type: "select-one", value: "3"}];
+        elements.cpu_mhz = cpu;
         elements.hostname = host;
         elements.rb_time = {};
         const form = {elements}, $ = () => form, tpGet = () => "04:00";
@@ -480,6 +483,20 @@ class DashboardPageTest(unittest.TestCase):
         out.sent = await save();
         syncHost("adblock-06");  // renamed elsewhere before this tab saw its own rename
         out.missedOwn = [host.value, await save()];
+        syncCpu(240);
+        out.cpuUnchanged = cfgData();
+        syncCpu(160);
+        out.cpuFollowed = cpu.value;
+        cpu.value = "240";
+        syncCpu(160);
+        out.cpuEdited = cfgData();
+        saveOk = false;
+        await save();
+        out.cpuRetry = await save();
+        saveOk = true;
+        await save();
+        syncCpu(160);
+        out.cpuAfterOtherChange = [cpu.value, cfgData()];
         console.log(JSON.stringify(out));
         })();"""
         )
@@ -495,7 +512,12 @@ class DashboardPageTest(unittest.TestCase):
         self.assertEqual(res["retry"], {"hostname": "adblock-05", "log": "3"})
         self.assertEqual(res["sent"], {"hostname": "adblock-05", "log": "3"})
         self.assertEqual(res["missedOwn"], ["adblock-06", {"log": "3"}])
-        self.assertIn("if(cfgLoaded)syncHost(s.hostname)", self.html)
+        self.assertEqual(res["cpuUnchanged"], {"log": "3"})
+        self.assertEqual(res["cpuFollowed"], "160")
+        self.assertEqual(res["cpuEdited"], {"cpu_mhz": "240", "log": "3"})
+        self.assertEqual(res["cpuRetry"], res["cpuEdited"])
+        self.assertEqual(res["cpuAfterOtherChange"], ["160", {"log": "3"}])
+        self.assertIn("syncHost(s.hostname);syncCpu(s.cpuConfigured)", self.html)
 
 
 class DashboardServerTest(unittest.TestCase):

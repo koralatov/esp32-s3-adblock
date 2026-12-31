@@ -25,7 +25,23 @@ static_assert(!ADBLOCK_POWER_DFS || !ADBLOCK_POWER_CPU_MHZ, "Choose DFS or a fix
 
 namespace platform {
 
-void configureCpuPower() {
+namespace {
+bool dfsActive = false;  // written only during setup
+const char* sleepName(wifi_ps_type_t mode) {
+  switch (mode) {
+    case WIFI_PS_NONE: return "off";
+    case WIFI_PS_MIN_MODEM: return "minimum";
+    case WIFI_PS_MAX_MODEM: return "maximum";
+    default: return "unknown";
+  }
+}
+}  // namespace
+
+uint16_t defaultCpuMhz() {
+  return ADBLOCK_POWER_CPU_MHZ ? ADBLOCK_POWER_CPU_MHZ : 240;
+}
+
+void configureCpuPower(uint16_t mhz) {
 #if ADBLOCK_POWER_DFS
 #if defined(CONFIG_PM_ENABLE) && CONFIG_PM_ENABLE
   // IDF owns the frequency changes and its driver locks. No automatic light
@@ -36,6 +52,7 @@ void configureCpuPower() {
   cfg.light_sleep_enable = false;
   const esp_err_t err = esp_pm_configure(&cfg);
   if (err == ESP_OK) {
+    dfsActive = true;
     Serial.println("[power] CPU: DFS 80-240 MHz, light sleep disabled");
     return;
   }
@@ -43,15 +60,14 @@ void configureCpuPower() {
 #else
   Serial.println("[power] DFS unavailable (SDK CONFIG_PM_ENABLE disabled); retaining boot clock");
 #endif
-#elif ADBLOCK_POWER_CPU_MHZ
+#endif
   // Apply once, before starting Wi-Fi, DNS, TLS or the LCD. Do not manually
   // change clocks in response to traffic or temperature while drivers run.
 #if defined(CONFIG_PM_DFS_INIT_AUTO) && CONFIG_PM_DFS_INIT_AUTO
   Serial.println("[power] fixed clock skipped: SDK already manages CPU frequency");
 #else
-  if (!setCpuFrequencyMhz(ADBLOCK_POWER_CPU_MHZ))
+  if (mhz != getCpuFrequencyMhz() && !setCpuFrequencyMhz(mhz))
     Serial.println("[power] fixed clock rejected; retaining boot clock");
-#endif
 #endif
   Serial.printf("[power] CPU: %u MHz (current clock)\n", static_cast<unsigned>(getCpuFrequencyMhz()));
 }
@@ -77,11 +93,30 @@ void reportStationPower() {
     err = esp_wifi_get_ps(&actual);
   }
   if (err == ESP_OK)
-    Serial.printf("[power] Wi-Fi modem sleep: %s\n", actual == WIFI_PS_NONE        ? "off"
-                                                     : actual == WIFI_PS_MIN_MODEM ? "minimum"
-                                                                                   : "maximum");
+    Serial.printf("[power] Wi-Fi modem sleep: %s\n", sleepName(actual));
   else
     Serial.printf("[power] Wi-Fi modem sleep unknown (%s)\n", esp_err_to_name(err));
+}
+
+PowerStatus powerStatus() {
+  const unsigned mhz = getCpuFrequencyMhz();
+  wifi_ps_type_t mode = WIFI_PS_NONE;
+  const bool known = esp_wifi_get_ps(&mode) == ESP_OK;
+  const char* profile = "Unknown";
+  if (dfsActive)
+    profile = "Dynamic frequency scaling";
+  else if (known && mode == WIFI_PS_NONE) {
+    if (mhz == 240)
+      profile = "Performance";
+    else if (mhz == 160)
+      profile = "Reduced CPU";
+  } else if (known && mode == WIFI_PS_MIN_MODEM) {
+    if (mhz == 240)
+      profile = "Wi-Fi modem sleep";
+    else if (mhz == 160)
+      profile = "Reduced CPU + Wi-Fi modem sleep";
+  }
+  return {mhz, known ? sleepName(mode) : "unknown", profile};
 }
 
 }  // namespace platform

@@ -39,6 +39,7 @@ struct AppConfig {
   bool icloudRelay = false;
   bool privateReverse = true;
   char timezone[48] = "UTC0";
+  uint16_t cpuMhz = 240;     // fixed CPU clock, applied only at boot
   uint8_t logLevel = 2;      // 0 error .. 3 debug
   sched::RebootPlan reboot;  // scheduled reboot, off by default
 };
@@ -55,13 +56,13 @@ bool load(const hal::IKeyValueStore& kv, AppConfig& out);  // missing keys keep 
 bool save(hal::IKeyValueStore& kv, const AppConfig& cfg);
 
 // Portable settings keys, in stable order (backup export/import). The device
-// hostname and static IP are deliberately excluded: restoring a backup must not rename a
-// board or put two boards on one address.
+// hostname, static IP and CPU speed are deliberately excluded: these are specific
+// to the device and must not be copied to another board.
 extern const char* const kKeys[];
 extern const size_t kKeyCount;
 
 // Upstream changes rebuild the transports; changing the hostname or static IP requires a
-// restart too.
+// restart too, as does a CPU speed change.
 bool requiresRestart(const AppConfig& before, const AppConfig& after);
 
 struct Endpoint {
