@@ -55,17 +55,27 @@ class DashboardPageTest(unittest.TestCase):
     def test_fits_budget(self):
         self.assertLess(len(self.html.encode()), PAGE_BUDGET)
 
-    def test_power_saving_is_first_full_width_settings_fieldset(self):
-        form = self.html.split('<form id=cfg class=grid>', 1)[1].split("</form>", 1)[0]
-        self.assertTrue(form.lstrip().startswith('<fieldset id=power '))
-        power = form.split("</fieldset>", 1)[0]
-        self.assertIn('style="grid-column:1/-1"', power)
+    def test_power_saving_follows_privacy_and_precedes_reboot(self):
+        form = self.html.split("<form id=cfg class=grid>", 1)[1].split("</form>", 1)[0]
+        self.assertLess(form.index("Privacy &amp; blocking"), form.index("id=power"))
+        power, after = form.split("<fieldset id=power>", 1)[1].split("</fieldset>", 1)
+        self.assertTrue(after.lstrip().startswith("<fieldset><legend>Time"))
         self.assertIn("<legend>Power saving</legend>", power)
         self.assertNotIn(" hidden", power)
-        self.assertIn('<select id=cpuSpeed name=cpu_mhz>', power)
-        self.assertIn("<option value=240>", power)
-        self.assertIn("<option value=160>", power)
+        self.assertNotIn("grid-column", power)
+        self.assertNotIn("Test DNS", power)
+        self.assertIn("<select id=cpuSpeed name=cpu_mhz>", power)
+        self.assertEqual(re.findall(r"<option value=(\d+)>", power), ["240", "160"])
         self.assertIn("id=powerNow", power)
+
+    def test_health_groups_power_profile(self):
+        self.assertIn(".kv .sub{padding-left:12px}", self.html)
+        self.assertIn(
+            "['Power profile',profile],['CPU speed',speed,'sub'],"
+            "['Wi-Fi modem sleep',sleep,'sub']",
+            self.html,
+        )
+        self.assertIn("dv.append(el('dt',k,c),el('dd',v))", self.html)
 
     def test_settings_initialise_before_live_render(self):
         load = self.html.split("async function loadStats(){", 1)[1].split(
